@@ -524,9 +524,11 @@ function renderPainel() {
     + '<div class="lin"><button class="btn sec" id="simular">Simular remontagem dos lotes</button><button class="btn sec" id="remontar">Remontar lotes agora</button></div>'
     + '<div class="mu" style="margin-top:6px">Remontar desfaz os lotes ainda em separação (nenhuma peça conferida) e monta de novo pela prioridade e pelo tamanho de lote atuais. Simular mostra o resultado sem mudar nada.</div></div>';
   if (SIMUL) h += hSimulacao(SIMUL, p);
+  h += hLiga(p); // v2.25: o que está ligado e desligado
   h += hOnde(p);
   (p.fornecedores || []).forEach(function (F) { h += (F.etapas ? hEtapasForn(F.etapas, { nome: F.nome, forn: F.id, notas: F.aguardandoNota }) : '') + hTarefasForn(F.tarefas, { titulo: F.nome + ': outras pendências', forn: F.id }); }); // v2.21: a visão do fornecedor sobe para o alto do painel
   h += hFornPainel(p);
+  h += hReposicao(p); // v2.25
   h += hRetirada(p);
   h += hAtividade(p);
   h += hAcomp(p);
@@ -1441,7 +1443,8 @@ function hEtapasForn(E, o) {
   var k = FET.ab, lst = L[k], corpo = '';
   if (k == 'emitidas') {
     corpo += '<div class="etpf">' + [['hoje', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['datas', 'Datas']].map(function (c) { return '<button class="btn pq' + (FET.per == c[0] ? '' : ' sec') + '" data-fetper="' + c[0] + '">' + c[1] + '</button>'; }).join('')
-      + (FET.per == 'datas' ? '<input type="date" data-fetde="1" value="' + esc(FET.de) + '" aria-label="de"><input type="date" data-fetate="1" value="' + esc(FET.ate) + '" aria-label="até">' : '') + '</div>';
+      + (FET.per == 'datas' ? '<input type="date" data-fetde="1" value="' + esc(FET.de) + '" aria-label="de"><input type="date" data-fetate="1" value="' + esc(FET.ate) + '" aria-label="até">' : '')
+      + (o.forn && PAINEL && !PAINEL.gestorForn && lst.length ? '<button class="btn sec pq" data-fnbx="' + esc(o.forn) + '">Baixar planilha das notas</button>' : '') + '</div>'; // v2.25
   }
   corpo += '<input data-fetq="1" placeholder="Buscar por loja, pedido' + (k == 'emitidas' ? ' ou número da nota' : '') + '" value="' + esc(FET.q) + '" style="margin:4px 0 6px">';
   if (k == 'emitidas') corpo += '<div class="mu" id="fettot"></div>';
@@ -1455,7 +1458,10 @@ function hEtapasForn(E, o) {
       return item(x.loja + ' pedido ' + x.pedido + ' ' + x.fechado_por, esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + pc(x.pecas) + (x.fora ? ' <span class="pill er">atrasada</span>' : ''),
         'separado por ' + esc(x.aberto_por) + ' · fechado por ' + esc(x.fechado_por) + ' em ' + dt(x.fechado_em) + ' ' + esc(String(x.fechado_em).slice(11, 16)) + (x.dias ? ' · há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') : ''),
         o.forn ? '<button class="btn pq" data-fnver="' + esc(x.mov) + '">' + (ab ? 'Fechar' : 'Lista e baixa') + '</button>' : '<button class="btn pq" data-ftsep="' + esc(x.pedido) + '">Abrir</button>', o.forn && ab ? hNotaBox(x, o.forn) : ''); }
-    return item('nota ' + x.nf + ' ' + x.loja + ' pedido ' + x.pedido, 'Nota ' + esc(x.nf) + ' · ' + esc(x.loja) + (x.pedido ? ' · pedido ' + esc(x.pedido) : '') + ' · ' + pc(x.pecas), dt(x.em) + ' ' + esc(x.em.slice(11, 16)) + ' · baixa por ' + esc(x.quem), o.forn ? bVer(x.pedido) : '', '', x.pecas);
+    var adm = o.forn && PAINEL && !PAINEL.gestorForn, it = adm && FNIT[x.mov]; // v2.25: itens da nota no painel do Raphael
+    return item('nota ' + x.nf + ' ' + x.loja + ' pedido ' + x.pedido, 'Nota ' + esc(x.nf) + ' · ' + esc(x.loja) + (x.pedido ? ' · pedido ' + esc(x.pedido) : '') + ' · ' + pc(x.pecas), dt(x.em) + ' ' + esc(x.em.slice(11, 16)) + ' · baixa por ' + esc(x.quem),
+      o.forn ? (adm ? '<button class="btn sec pq" data-fnit="' + esc(o.forn) + '|' + esc(x.mov) + '">' + (it ? 'Fechar' : 'Itens') + '</button>' : '') + bVer(x.pedido) : '',
+      it ? (it === 1 ? '<div class="mu">Carregando…</div>' : '<div class="tabw"><table><tr><th>Produto</th><th>Cor</th><th>Tam.</th><th>Qtd</th></tr>' + it.map(function (y) { return '<tr><td>' + esc(y.ref + ' ' + y.descricao) + '</td><td>' + esc(y.cor) + '</td><td>' + esc(y.tamanho) + '</td><td>' + y.qtd + '</td></tr>'; }).join('') + '</table></div>') : '', x.pecas);
   }).join('');
   setTimeout(fetTotal, 0);
   return h + '<div id="fetlista">' + corpo + '</div></div>';
@@ -1465,8 +1471,14 @@ function fetTotal() {
   [].forEach.call(document.querySelectorAll('#fetlista [data-busca]'), function (r) { if (r.style.display == 'none') return; n++; p += Number(r.dataset.pecas || 0); });
   t.textContent = n + (n == 1 ? ' nota' : ' notas') + ' · ' + p + (p == 1 ? ' peça' : ' peças') + (FET.q ? ' na busca' : ' no período');
 }
+var FNIT = {};
+function csvNotas(l) { var c = function (v) { v = String(v == null ? '' : v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return '\ufeff' + [['Nota', 'Data', 'Loja', 'Pedido', 'Código', 'Referência', 'Descrição', 'Cor', 'Tamanho', 'Quantidade']].concat(l.map(function (y) { return [y.nf, y.data.split('-').reverse().join('/'), y.loja, y.pedido, y.sku, y.ref, y.descricao, y.cor, y.tamanho, y.qtd]; })).map(function (r) { return r.map(c).join(';'); }).join('\r\n') + '\r\n'; }
 $('conteudo').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return; var d = b.dataset;
+  if (d.fnit) { var kn = d.fnit.split('|'); if (FNIT[kn[1]]) { delete FNIT[kn[1]]; return render(); } FNIT[kn[1]] = 1; render(); return api('notasItens', { forn: kn[0], movs: [kn[1]] }).then(function (o) { FNIT[kn[1]] = o.itens; render(); }).catch(function (er) { delete FNIT[kn[1]]; toast(er.message, 'er'); render(); }); }
+  if (d.fnbx) { var F = quadroF(d.fnbx), em = F && F.etapas ? fetEmitidas(F.etapas) : [], qq = FET.q.toLowerCase(); em = em.filter(function (x) { return !qq || ('nota ' + x.nf + ' ' + x.loja + ' pedido ' + x.pedido).toLowerCase().indexOf(qq) >= 0; });
+    return api('notasItens', { forn: d.fnbx, movs: em.map(function (x) { return x.mov; }) }).then(function (o) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csvNotas(o.itens)], { type: 'text/csv' })); a.download = 'Notas ' + (F ? F.nome : '') + ' ' + hojeISO() + '.csv'; document.body.appendChild(a); a.click(); a.remove(); toast(em.length + ' nota(s), ' + o.itens.length + ' linha(s) na planilha.', 'ok'); }).catch(function (er) { toast(er.message, 'er'); }); }
   if (d.fet) { FET.ab = d.fet; FET.q = ''; return render(); }
   if (d.fetper) { FET.per = d.fetper; return render(); }
 });
@@ -1540,6 +1552,93 @@ function hFornPainel(p) {
 }
 
 // ----- v2.12: pedidos do fornecedor no painel (incluir por arquivo ou digitando, alterar, cancelar) -----
+// ---------- v2.25: Liga e desliga · Mínimo de reposição por loja · Reposição da MX pelo mínimo ----------
+var LIGA = [['GATILHO_ATIVO', 'Pedir o que está zerado e tem doador', 'Todo código zerado numa loja vira transferência quando outra loja pode ceder.'],
+  ['GRADE_ATIVO', 'Juntar grade entre as lojas', 'Leva o tamanho que falta para a loja que mais vende a cor.'],
+  ['REPOSICAO_GRADE', 'Reposição da MX pelo mínimo', 'Libera o botão "Gerar pedido" na reposição da MX. Nada vai para a MX sem você apertar.']];
+function paramV(p, k) { var x = (p.parametros || []).filter(function (y) { return y.chave == k; })[0]; return x ? String(x.valor) : ''; }
+function hLiga(p) {
+  return '<div class="card"><h2>Liga e desliga</h2>' + LIGA.map(function (l, i) {
+    var on = paramV(p, l[0]) == 'sim';
+    return '<div class="param"><div><b>' + (i + 1) + '. ' + esc(l[1]) + '</b> <span class="pill ' + (on ? 'ok' : 'er') + '">' + (on ? 'Ligado' : 'Desligado') + '</span><div class="mu">' + esc(l[2]) + '</div></div><span></span><button class="btn ' + (on ? 'sec ' : '') + 'pq" data-liga="' + l[0] + '|' + (on ? 'nao' : 'sim') + '">' + (on ? 'Desligar' : 'Ligar') + '</button></div>';
+  }).join('') + '</div>';
+}
+var GPREV = null, REPO = null;
+function hReposicao(p) {
+  var M = p.minimos, F = (p.fornecedores || [])[0]; if (!M || !F) return '';
+  var on = paramV(p, 'REPOSICAO_GRADE') == 'sim', h = '<div class="card" id="repo"><h2>Reposição da ' + esc(F.nome) + ' pelo mínimo</h2>';
+  h += '<h3>1. Mínimo de cada loja</h3><div class="mu">O mínimo vem da sua rotina de cálculo; aqui ele só é importado. Arquivo .xlsx ou .csv com o cabeçalho <b>Referência · Cor · Tamanho · Mínimo</b> (o Código é opcional). Importar substitui o mínimo inteiro da loja.' + (M.planilha ? ' <a href="' + esc(M.planilha) + '" target="_blank">Abrir a planilha</a>' : '') + '</div>'
+    + '<div class="tabw"><table><tr><th>Loja</th><th>Códigos</th><th>Peças</th><th>Atualizado</th><th></th></tr>' + M.lojas.map(function (l) {
+      return '<tr><td>' + esc(l.nome) + '</td><td>' + l.codigos + '</td><td>' + l.pecas + '</td><td>' + (l.atualizado_em ? dt(l.atualizado_em) : '—') + '</td><td><label class="btn sec pq" style="cursor:pointer">Importar<input type="file" accept=".xlsx,.csv,.txt" data-gimp="' + l.filial + '" style="display:none"></label></td></tr>';
+    }).join('') + '</table></div>';
+  if (GPREV) {
+    var v = GPREV.v;
+    h += '<div class="item" style="display:block">' + (!v ? '<div class="mu">Lendo ' + esc(GPREV.arquivo) + '…</div>' : '<b>Prévia: ' + esc(v.loja) + ' · ' + esc(GPREV.arquivo) + '</b>'
+      + '<div class="mu">' + v.linhas + ' linhas lidas · ' + v.ok + ' certas · ' + v.problemas.length + ' com problema</div>'
+      + '<div class="mu">Hoje: ' + v.codigos_antes + ' códigos, ' + v.pecas_antes + ' peças → depois: <b>' + v.codigos_depois + ' códigos, ' + v.pecas_depois + ' peças</b></div>'
+      + '<div class="mu">Entram ' + v.n_entram + ' · saem ' + v.n_saem + ' · mudam ' + v.n_mudam + '</div>'
+      + (v.n_mudam ? '<details><summary>Mudam</summary>' + v.mudam.map(function (x) { return '<div class="mu">' + esc(x.rotulo) + ': ' + x.antes + ' → ' + x.grade + '</div>'; }).join('') + '</details>' : '')
+      + (v.n_saem ? '<details><summary>Saem</summary>' + v.saem.map(function (x) { return '<div class="mu">' + esc(x.rotulo) + ' (era ' + x.antes + ')</div>'; }).join('') + '</details>' : '')
+      + (v.n_entram ? '<details><summary>Entram</summary>' + v.entram.map(function (x) { return '<div class="mu">' + esc(x.rotulo) + ': ' + x.grade + '</div>'; }).join('') + '</details>' : '')
+      + (v.problemas.length ? '<div class="aviso er" style="margin-top:8px"><b>' + v.problemas.length + ' linha(s) com problema:</b><br>' + v.problemas.map(function (x) { return esc(x.rotulo) + ' — ' + esc(x.erro); }).join('<br>') + '</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gsem" style="width:22px;min-height:22px"' + (GPREV.sem ? ' checked' : '') + '>Gravar sem essas linhas</label>' : '')
+      + '<div class="lin"><button class="btn" data-gok="1">Gravar o mínimo do ' + esc(v.loja) + '</button><button class="btn sec" data-gx="1" style="flex:0 0 auto">Descartar</button></div>') + '</div>';
+  }
+  h += '<h3>2. O que falta em cada loja</h3><div class="mu">Falta = mínimo − estoque da última carga − transferência a caminho − pendente no que já foi pedido à ' + esc(F.nome) + ' − nota já emitida e ainda sem entrada na loja. Só os códigos da ' + esc(F.nome) + '.</div>'
+    + '<div class="lin"><button class="btn sec" data-rcalc="' + esc(F.id) + '">' + (REPO ? 'Calcular de novo' : 'Calcular a reposição') + '</button></div>';
+  if (REPO) {
+    if (REPO.semGrade) h += '<div class="vazio">Nenhum mínimo importado ainda.</div>';
+    if (!on) h += '<div class="aviso av">A reposição está desligada (Liga e desliga, item 3): dá para ver a conta, mas não para gerar o pedido.</div>';
+    h += '<div class="mu">Estoque das lojas da carga de ' + dt(REPO.ate) + '.</div>';
+    REPO.lojas.forEach(function (L) {
+      var corpo = L.linhas.length ? '<div class="tabw"><table><tr><th>Produto</th><th>Tam.</th><th>Mínimo</th><th>Estoque</th><th>A caminho</th><th>Pedido ' + esc(F.nome) + '</th><th>Nota sem entrada</th><th>Pedir</th><th>' + esc(F.nome) + ' tem</th></tr>' + L.linhas.map(function (x) {
+        return '<tr><td>' + esc(x.ref + ' ' + x.descricao + ' ' + x.cor) + '</td><td>' + esc(x.tamanho) + '</td><td>' + x.grade + '</td><td>' + x.estoque + '</td><td>' + (x.caminho || '') + '</td><td>' + (x.pendente ? x.pendente + (x.nao_tenho ? ' <span class="pill av">' + x.nao_tenho + ' não tenho agora</span>' : '') : '') + '</td><td>' + (x.nota || '') + '</td><td>' + (x.nao_entrega ? '<span class="pill er">MX não vai entregar</span> <span class="mu">' + esc(x.nao_entrega) + '</span>' : '<b>' + x.falta + '</b>') + '</td><td>' + (x.mx == null ? '<span class="mu">sem contagem</span>' : x.mx) + '</td></tr>';
+      }).join('') + '</table></div>' + '<div class="lin"><button class="btn" data-rger="' + esc(REPO.forn) + '|' + L.filial + '"' + (on ? '' : ' disabled') + '>Gerar pedido para o ' + esc(L.loja) + ' (' + L.pecas + ' peças)</button></div>' : '<div class="mu">Nada a pedir: o mínimo está coberto.</div>';
+      h += dobra('repo-' + L.filial, '<b>' + esc(L.loja) + '</b> · ' + (L.pecas ? 'pedir ' + L.pecas + ' peças em ' + L.linhas_pedir + ' códigos' : 'nada a pedir') + ' <span class="mu">· ' + L.pendentes + (L.pendentes == 1 ? ' peça já pedida e pendente · ' : ' peças já pedidas e pendentes · ') + L.codigos + ' códigos com mínimo</span>', corpo);
+    });
+    if (REPO.naoEntrega.length) h += '<div class="aviso av" style="margin-top:8px"><b>A ' + esc(F.nome) + ' disse que não vai entregar</b> (não conta como pendente e não volta no pedido gerado até você cancelar ou ajustar a linha):<br>' + REPO.naoEntrega.map(function (x) { return 'pedido ' + esc(x.pedido) + ' · ' + esc(x.loja) + ' · ' + esc(x.rotulo) + ' · ' + x.pendente + (x.pendente == 1 ? ' peça' : ' peças') + (x.motivo ? ' · ' + esc(x.motivo) : ''); }).join('<br>') + '</div>';
+    if (REPO.semEntrada.length) h += '<div class="mu" style="margin-top:6px">Notas da ' + esc(F.nome) + ' ainda sem entrada na loja (contam como a caminho): ' + REPO.semEntrada.map(function (n) { return 'nota ' + esc(n.nf) + ' ' + esc(n.loja) + ' ' + n.pecas + ' peças'; }).join(' · ') + '</div>';
+    h += '<h3>3. Onde a ' + esc(F.nome) + ' vai ter falta</h3><div class="mu">O que as lojas vão puxar (o que falta pelo mínimo + o que já foi pedido e está pendente) contra o estoque dela em casa. Só referência já contada; sem contagem não dá para saber. Só você vê esta lista.</div>'
+      + (REPO.faltaForn.length ? '<div class="tabw"><table><tr><th>Produto</th><th>Tam.</th><th>Tem</th><th>Vão puxar</th><th>Falta</th></tr>' + REPO.faltaForn.map(function (x) { return '<tr><td>' + esc(x.ref + ' ' + x.descricao + ' ' + x.cor) + '</td><td>' + esc(x.tamanho) + '</td><td>' + x.saldo + '</td><td>' + x.puxa + '</td><td><b>' + x.falta + '</b></td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nenhuma falta prevista nas referências contadas.</div>')
+      + (REPO.semContagem ? '<div class="mu">' + REPO.semContagem + ' código(s) a pedir são de referência ainda sem contagem na ' + esc(F.nome) + '.</div>' : '');
+  }
+  return h + '</div>';
+}
+// Mínimo do arquivo: aba com o nome da loja, senão a primeira com cabeçalho Referência, Cor, Tamanho e Mínimo (ou Código e Mínimo).
+function minimosDasLinhas(L) {
+  var hi = -1, cab = [];
+  for (var i = 0; i < Math.min(L.length, 20); i++) { var r = (L[i] || []).map(nrm); if (r.indexOf('minimo') >= 0 && (r.indexOf('referencia') >= 0 || r.indexOf('codigo') >= 0)) { hi = i; cab = r; break; } }
+  if (hi < 0) return null;
+  var cR = cab.indexOf('referencia'), cC = cab.indexOf('cor'), cT = cab.indexOf('tamanho'), cM = cab.indexOf('minimo'), cK = cab.indexOf('codigo'), it = [];
+  for (var j = hi + 1; j < L.length; j++) {
+    var x = L[j] || []; if (!x[cR] && !(cK >= 0 && x[cK])) continue;
+    var m = String(x[cM] == null ? '' : x[cM]).trim().replace(',', '.'), rot = [x[cR] ? 'ref ' + x[cR] : '', x[cC], x[cT], cK >= 0 && !x[cR] ? x[cK] : ''].filter(Boolean).join(' ');
+    var o = { grade: m, rotulo: rot }; if (cR >= 0 && x[cR]) { o.ref = String(x[cR]).trim(); o.cor = String(x[cC] || '').trim(); o.tamanho = String(x[cT] || '').trim(); } else o.sku = String(x[cK]).trim();
+    it.push(o);
+  }
+  return it;
+}
+function gradeArquivo(filial, file) {
+  if (!file) return; var loja = { 43: 'Flamboyant', 45: 'Terraço', 1097: 'Goiânia Shopping' }[filial];
+  GPREV = { filial: filial, arquivo: file.name, v: null, itens: null, sem: false }; render();
+  var le = /\.(csv|txt)$/i.test(file.name) ? lerTextoArq(file).then(function (t) { return [{ nome: file.name, linhas: String(t).split(/\r?\n/).map(function (l) { return l.split(/[;\t]/); }) }]; }) : lerXlsx(file);
+  le.then(function (abas) {
+    var a = abas.filter(function (x) { return nrm(x.nome) == nrm(loja); })[0], it = a ? minimosDasLinhas(a.linhas) : null;
+    if (!it) abas.some(function (x) { it = minimosDasLinhas(x.linhas); return !!it; });
+    if (!it) throw new Error('não achei o cabeçalho Referência · Cor · Tamanho · Mínimo');
+    GPREV.itens = it; render();
+    return api('gradeValidar', { filial: filial, itens: it }).then(function (o) { if (GPREV) { GPREV.v = o.minimo; render(); } });
+  }).catch(function (e) { GPREV = null; toast('Não consegui ler o arquivo: ' + e.message, 'er'); render(); });
+}
+$('conteudo').addEventListener('change', function (e) { var d = e.target.dataset || {}; if (d.gimp) { var fl = e.target.files && e.target.files[0]; e.target.value = ''; gradeArquivo(Number(d.gimp), fl); } if (e.target.id == 'gsem' && GPREV) GPREV.sem = e.target.checked; });
+$('conteudo').addEventListener('click', function (e) {
+  if (!PAINEL || LOJA_ADM || FORN_ADM || PAINEL.gestorForn) return; var b = e.target.closest('button'); if (!b) return; var d = b.dataset;
+  if (d.liga) { var kl = d.liga.split('|'); return acao('param', { chave: kl[0], valor: kl[1] }, kl[1] == 'sim' ? 'Ligado.' : 'Desligado.'); }
+  if (d.gx) { GPREV = null; return render(); }
+  if (d.gok && GPREV) { return acao('gradeImportar', { filial: GPREV.filial, itens: GPREV.itens, semProblema: GPREV.sem, arquivo: GPREV.arquivo }).then(function (o) { if (o && o.minimos) { PAINEL.minimos = o.minimos; GPREV = null; REPO = null; render(); } }); }
+  if (d.rcalc) { return acao('reposicao', { forn: d.rcalc }).then(function (o) { if (o && o.reposicao) { REPO = o.reposicao; render(); } }); }
+  if (d.rger) { var kr = d.rger.split('|'), L = REPO && REPO.lojas.filter(function (x) { return x.filial == Number(kr[1]); })[0]; if (!confirm('Gerar o pedido de ' + (L ? L.pecas + ' peças para o ' + L.loja : 'reposição') + '? Ele entra em "A separar" e a MX passa a ver.')) return;
+    return acao('reposicaoGerar', { forn: kr[0], filial: Number(kr[1]) }).then(function (o) { if (o && o.reposicao) { REPO = o.reposicao; render(); } }); }
+});
 var FPUP = null, FPDIG = null, FPDET = null;
 function quadroF(id) { return ((PAINEL && PAINEL.fornecedores) || []).filter(function (F) { return F.id == id; })[0]; }
 function hFPedPainel(F) {
