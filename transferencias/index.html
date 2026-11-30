@@ -12,12 +12,17 @@
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 header{background:var(--pri);color:#fff;padding:14px 16px 10px}
 @media (prefers-color-scheme:dark){header{background:#1f3b5c}}
+header{position:relative}
+#atualiza{position:absolute;z-index:2;right:12px;top:12px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+header .marca,header h1{padding-right:118px}
+@media (max-width:520px){#atualiza span{display:none}#atualiza{padding:6px 11px}header .marca,header h1{padding-right:46px}}
 header .marca{font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
 header h1{margin:2px 0 0;font-size:22px}
 header .sub{font-size:13px;opacity:.85}
 nav{display:flex;gap:6px;padding:10px 12px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--li);position:sticky;top:0;z-index:5}
 nav button{flex:0 0 auto;border:1px solid var(--li);background:var(--chip);color:var(--tx);border-radius:999px;padding:8px 12px;font:inherit;font-size:15px;font-weight:600}
 nav button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+nav button.destaque{border:2px solid var(--ok)}
 @media (prefers-color-scheme:dark){nav button.on{color:#11161c}}
 nav .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--er);color:#fff;font-size:12px;line-height:20px;text-align:center}
 main{padding:12px 12px 90px;max-width:760px;margin:0 auto}
@@ -88,7 +93,7 @@ details.dob>:not(summary){margin-left:14px}
 </style>
 </head>
 <body>
-<header><div class="marca">bb básico · transferências entre lojas</div><h1 id="titulo">Carregando…</h1><div class="sub" id="sub"></div></header>
+<header><button id="atualiza" type="button" title="Buscar a situação de agora" aria-label="Atualizar">↻<span> Atualizar</span></button><div class="marca">bb básico · transferências entre lojas</div><h1 id="titulo">Carregando…</h1><div class="sub" id="sub"></div></header>
 <nav id="abas" hidden></nav>
 <main id="conteudo"><div class="vazio">Carregando…</div></main>
 <div id="scan" class="scan" hidden>
@@ -181,7 +186,7 @@ function render() {
   h += { hoje: hHoje, separar: hSeparar, lancar: hLancar, sair: hSaida, receber: hReceber, contar: hContar }[ABA]();
   $('conteudo').innerHTML = h;
 }
-$('abas').onclick = function (e) { var b = e.target.closest('[data-ab]'); if (!b) return; if (b.dataset.ab == 'painel') { LOJA_ADM = null; FRANQ_ADM = null; FORN_ADM = null; FRANQ = null; EST = null; ABA = null; FABA = null; $('abas').hidden = true; return carrega(); } if (EST && EST.modo == 'fornecedor') FABA = b.dataset.ab; else ABA = b.dataset.ab; render(); };
+$('abas').onclick = function (e) { var bp = e.target.closest('[data-abp]'); if (bp) { ABAP = bp.dataset.abp; AFORM = ''; render(); window.scrollTo(0, 0); return; } var b = e.target.closest('[data-ab]'); if (!b) return; if (b.dataset.ab == 'painel') { LOJA_ADM = null; FRANQ_ADM = null; FORN_ADM = null; FRANQ = null; EST = null; ABA = null; FABA = null; $('abas').hidden = true; return carrega(); } if (EST && EST.modo == 'fornecedor') FABA = b.dataset.ab; else ABA = b.dataset.ab; render(); };
 
 // ---------- Hoje (v2.19): o que a loja tem para fazer, por prioridade ----------
 // A ordem vem do servidor (tarefasLoja_): o tipo da tarefa primeiro, o atraso é só uma marca na linha.
@@ -198,6 +203,7 @@ function hHoje() {
   });
   return h + '</div>';
 }
+$('conteudo').addEventListener('click', function (e) { var bp = e.target.closest('[data-abp]'); if (bp && PAINEL && !LOJA_ADM && !FORN_ADM && !FRANQ) { ABAP = bp.dataset.abp; render(); window.scrollTo(0, 0); } }); // v2.27: atalho de uma aba do painel para outra
 $('conteudo').addEventListener('click', function (e) { var b = e.target.closest('[data-ir]'); if (!b || !EST || EST.modo) return; ABA = b.dataset.ir; render(); window.scrollTo(0, 0); });
 
 // ---------- Separar ----------
@@ -472,7 +478,9 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.acerta) { if (!confirm('A peça que está no romaneio foi mesmo no saco? O lote do app passa a ficar igual ao romaneio.')) return; return acao('acertaLote', { div: d.acerta }); }
   if (d.desf) { if (!confirm('A mercadoria deste lote ainda está na loja? O lote volta para "esperando para sair".')) return; return acao('desfazSaida', { lote: d.desf }, 'Saída desfeita. O lote voltou para a lista de espera.'); }
   if (d.dif) { var ta = document.querySelector('[data-obs="' + d.dif + '"]'); ta.hidden = !b.checked; return; }
-  if (d.rec) { var dif = document.querySelector('[data-dif="' + d.rec + '"]').checked; return acao('recebido', { lote: d.rec, data: document.querySelector('[data-recd="' + d.rec + '"]').value, diferente: dif, obs: document.querySelector('[data-obs="' + d.rec + '"]').value }, 'Recebimento registrado.'); }
+  if (d.rec) { var dif = document.querySelector('[data-dif="' + d.rec + '"]').checked, Lr = (EST.receber || []).filter(function (l) { return l.id == d.rec; })[0] || {};
+    if (!confirm('Confirmar que o saco ' + (Lr.romaneio ? 'do romaneio ' + Lr.romaneio + ' ' : '') + (Lr.deNome ? 'do ' + Lr.deNome + ' ' : '') + 'chegou aqui' + (dif ? ', diferente do esperado' : '') + '?')) return; // v2.27: toque errado não dá baixa
+    return acao('recebido', { lote: d.rec, data: document.querySelector('[data-recd="' + d.rec + '"]').value, diferente: dif, obs: document.querySelector('[data-obs="' + d.rec + '"]').value }, 'Recebimento registrado.'); }
   if (d.livreok) { var cl = document.querySelector('[data-livre]').value.trim(); if (!cl) { toast('Bipe ou digite o código da etiqueta.', 'er'); return; } return acao('abrir', { codigo: cl }); }
   if (d.livrecam) return abreScanner(function (c) { fechaScanner(); acao('abrir', { codigo: c }); });
   if (d.vman) { var Cm = contPorId(d.vman), pm = progC(Cm); pm.vman = 1; lsSet('cont_' + Cm.id, pm); render(); var im = document.querySelector('[data-vcod="' + Cm.id + '"]'); im && im.focus(); return; }
@@ -517,27 +525,129 @@ var fbOrig = fb; fb = function (txt, sub, tipo) { fbOrig(txt, sub, tipo); if (!S
 // ---------- Painel ----------
 var TIPO_DIV = { romaneio_nao_encontrado: 'Romaneio não encontrado', destino_errado: 'Destino errado', saida_diferente: 'Saída diferente', entrada_diferente: 'Entrada diferente', sem_entrada: 'Sem entrada no sistema', chegou_diferente: 'Chegou diferente' };
 var ST_LOTE = { separando: 'separando', de_acordo: 'conferido, falta lançar', romaneio: 'lançado, ainda na loja', enviado: 'saiu da loja', recebido: 'recebido', validado: 'validado', cancelado: 'cancelado' };
+// v2.27 — Painel do Raphael em abas, no padrão da loja e da MX (pedido dele, 30/11: "o meu aparece coisa demais e está num layout
+// completamente diferente"; não achou o que levar de uma loja para outra). Nenhuma regra mudou: só o lugar dos cartões.
+// Cada aba leva o número do que está pendente nela. Abre sempre em "Hoje".
+var ABAP = window.__abaPainel || null; // os testes antigos pedem 'tudo'
+function pendPainel(p) {
+  var r = p.retirada || [], ac = p.aCaminho || [], c = {};
+  var ajus = (p.contagens || []).filter(function (x) { return x.propria !== false && x.status == 'ajuste_pendente'; }).length;
+  var div = (p.divergencias || []).filter(function (d) { return d.status == 'aberta'; }).length, fre = (p.fretes || []).filter(function (x) { return !x.pago_em; }).length;
+  var comg = ac.filter(comigo).length, pass = ac.filter(function (x) { return x.viaEtapa == 'na_loja'; }).length;
+  c.levar = r.filter(function (x) { return x.pronto; }).length + comg + pass;
+  c.hoje = r.filter(function (x) { return x.busca || x.pronto; }).length + comg + ajus + div + fre + (p.atrasos || []).length;
+  c.sacos = (p.atrasos || []).length;
+  c.contagens = ajus;
+  c.mx = 0; (p.fornecedores || []).forEach(function (F) { (F.tarefas || []).forEach(function (b) { c.mx += (b.itens || []).length; }); if (F.fluxoPed) c.mx += (F.fluxoPed.itens.nota || []).length; });
+  c.cobrar = div + fre;
+  c.ajustes = 0;
+  return c;
+}
+var ABAS_PAINEL = [['hoje', 'Hoje'], ['levar', 'Levar'], ['sacos', 'Sacos'], ['contagens', 'Contagens'], ['mx', 'MX'], ['cobrar', 'Cobrar e pagar'], ['ajustes', 'Ajustes']];
 function renderPainel() {
-  var p = PAINEL; if (p.gestorForn) return renderGestorForn(p); /* v2.21: link do gestor do fornecedor */ document.querySelector('.marca').textContent = 'bb básico · transferências entre lojas'; $('titulo').textContent = 'Painel de transferências'; $('sub').textContent = 'Hoje, ' + dt(p.hoje); $('abas').hidden = true;
-  var h = hTarefas(p); // v2.17: a lista de tarefas é sempre a primeira coisa do painel
+  var p = PAINEL; if (p.gestorForn) return renderGestorForn(p); /* v2.21: link do gestor do fornecedor */ document.querySelector('.marca').textContent = 'bb básico · transferências entre lojas'; $('titulo').textContent = 'Painel de transferências'; $('sub').textContent = 'Hoje, ' + dt(p.hoje);
+  var pend = pendPainel(p), nomeMx = ((p.fornecedores || [])[0] || {}).nome;
+  if (!ABAP) ABAP = 'hoje';
+  $('abas').hidden = false;
+  $('abas').innerHTML = ABAS_PAINEL.map(function (a) { var rot = a[0] == 'mx' && nomeMx ? nomeMx : a[1]; return '<button data-abp="' + a[0] + '" class="' + (ABAP == a[0] ? 'on' : '') + (a[0] == 'levar' ? ' destaque' : '') + '">' + esc(rot) + (pend[a[0]] ? '<span class="n">' + pend[a[0]] + '</span>' : '') + '</button>'; }).join('');
+  var F_ = { hoje: pHoje, levar: pLevar, sacos: pSacos, contagens: pContagens, mx: pMx, cobrar: pCobrar, ajustes: pAjustes };
+  // ABAP = 'tudo' mostra todas as abas uma embaixo da outra (só para os testes antigos, que conferem o conteúdo e não o lugar)
+  var h = ABAP == 'tudo' ? ABAS_PAINEL.map(function (a) { return F_[a[0]](p); }).join('') : F_[ABAP](p);
+  $('conteudo').innerHTML = h;
+  if ($('rodar')) $('rodar').onclick = function () { acao('rodar', {}, 'Rotina executada.'); };
+  if ($('simular')) $('simular').onclick = function () { acao('remontar', { simular: true }, 'Simulação pronta.').then(function (o) { if (o && o.rodada) { SIMUL = o.rodada; render(); } }); };
+  if ($('remontar')) $('remontar').onclick = function () { if (!confirm('Remontar os lotes que ainda estão em separação? As lojas passam a ver os lotes novos.')) return; acao('remontar', {}, 'Lotes remontados.').then(function (o) { if (o && o.rodada) { SIMUL = o.rodada; render(); } }); };
+  if ($('rodarrede')) $('rodarrede').onclick = function () { acao('rodarRede', {}, 'Fila das lojas da rede atualizada.'); };
+  if ($('verfranq')) $('verfranq').onchange = function () { if (!this.value) return; FRANQ_ADM = Number(this.value); api('estado').then(function (o) { FRANQ = o.franq; render(); }).catch(function (e) { FRANQ_ADM = null; toast(e.message, 'er'); }); };
+  if ($('vercomo')) $('vercomo').onchange = function () { if (!this.value) return; LOJA_ADM = Number(this.value); ABA = null; api('estado').then(function (o) { EST = o.estado; render(); }).catch(function (e) { toast(e.message, 'er'); }); };
+}
+function uniq(l) { return l.filter(function (x, i) { return l.indexOf(x) == i; }); }
+function irAba(k, rot) { return ' <button class="lnk" data-abp="' + k + '" style="font-size:13px;font-weight:600">' + esc(rot || 'abrir') + '</button>'; }
+// 1. Hoje: o que eu tenho que fazer, com "Levar" em primeiro, e os alertas
+function pHoje(p) {
+  var h = hTarefas(p);
   (p.alertas || []).forEach(function (a) { h += '<div class="aviso ' + (a.tipo == 'equivalencia' ? 'av' : 'er') + '">' + esc(a.detalhe) + '</div>'; });
-  h += '<div class="card"><div class="lin" style="margin-top:0"><button class="btn" id="rodar">Rodar a rotina agora</button><select id="vercomo"><option value="">Ver como loja…</option><option value="43">Flamboyant</option><option value="1097">Goiânia Shopping</option><option value="45">Terraço</option>' + (p.rede || []).map(function (x) { return '<option value="' + x.filial + '">' + esc(x.nome) + ' (bipador)</option>'; }).join('') + '</select></div>'
+  return h;
+}
+// 2. Levar: por loja de origem, o que está pronto e para onde vai, com os botões
+function pLevar(p) {
+  var r = p.retirada || [], ac = p.aCaminho || [], lojas = [];
+  var pas = ac.filter(function (x) { return x.viaEtapa == 'na_loja'; });
+  r.forEach(function (x) { if (lojas.indexOf(x.deNome) < 0) lojas.push(x.deNome); });
+  pas.forEach(function (x) { if (lojas.indexOf(x.viaNome) < 0) lojas.push(x.viaNome); });
+  var bt = function (x) { return '<div class="lin" style="margin-top:6px"><button class="btn sec pq" data-busco="' + x.id + '|' + (x.busca ? '' : '1') + '">' + (x.busca ? 'Não vou buscar' : 'Eu busco') + '</button>' + (x.pronto ? '<button class="btn ok pq" data-peguei="' + x.id + '">Peguei' + (x.via ? ', levo direto' : '') + '</button>' + (x.via ? '<button class="btn ok pq" data-peguei="' + x.id + '|via">Peguei, deixo no ' + esc(x.viaNome) + '</button>' : '') + '<button class="btn sec pq" data-aform="' + x.id + '">Saiu com outra pessoa</button>' : '') + '</div>' + (AFORM == x.id ? hFormSaidaAdm(p, x.id, { viaOk: x.via, viaOkNome: x.viaNome, paraNome: x.paraNome }) : ''); };
+  var h = '<div class="card" id="levar"><h2>Levar: o que está pronto em cada loja</h2><div class="mu">Por loja de origem. "Eu busco" avisa a loja que você vai buscar. "Peguei" dá a baixa como levado por você hoje. "Saiu com outra pessoa" marca a saída com motoboy ou outra pessoa.</div>';
+  if (!lojas.length) h += '<div class="vazio">Nada pronto para levar agora.</div>';
+  lojas.forEach(function (n) {
+    var pr = r.filter(function (x) { return x.deNome == n && x.pronto; }), sr = r.filter(function (x) { return x.deNome == n && !x.pronto; }), pa = pas.filter(function (x) { return x.viaNome == n; });
+    var tot = pr.length + pa.length;
+    h += '<h3 style="margin-top:18px;border-top:2px solid var(--li);padding-top:12px">No ' + esc(n) + (tot ? ' <span class="pill ok">' + tot + (tot == 1 ? ' saco pronto' : ' sacos prontos') + '</span>' : ' <span class="pill">nada pronto</span>') + '</h3>';
+    pr.forEach(function (x) { h += '<div class="item"><div class="nm"><div class="ds">Para ' + esc(x.paraNome) + ' · ' + x.pecas + ' peças' + (x.busca ? ' <span class="pill ok">eu busco</span>' : '') + (x.via ? ' <span class="pill">pode passar pelo ' + esc(x.viaNome) + '</span>' : '') + '</div><div class="mu">Romaneio ' + esc(x.romaneio) + ' · pronto desde ' + dt(x.desde) + dias(x.dias) + '</div>' + bt(x) + '</div></div>'; });
+    pa.forEach(function (x) { h += '<div class="item"><div class="nm"><div class="ds">De passagem: ' + esc(x.deNome) + ' → ' + esc(x.paraNome) + ' · ' + x.pecas + ' peças</div><div class="mu">Romaneio ' + esc(x.romaneio) + ' · parado aqui desde ' + dt(x.via_chegou_em) + '</div>'
+      + (AFORM == 'v:' + x.id ? hFormSaidaAdm(p, x.id, {}, x) : '<div class="lin" style="margin-top:6px"><button class="btn ok pq" data-avia="' + x.id + '|peguei">Peguei no ' + esc(x.viaNome) + '</button><button class="btn sec pq" data-aform="v:' + x.id + '">Saiu do ' + esc(x.viaNome) + ' com outra pessoa</button><button class="btn sec pq" data-avia="' + x.id + '|desfaz">Desfazer a última baixa</button></div>') + '</div></div>'; });
+    if (sr.length) h += '<div class="mu" style="margin-top:8px"><b>Ainda não dá para levar</b> (conferido, a loja não lançou no sistema):</div>' + sr.map(function (x) { return '<div class="item"><div class="nm"><div class="ds">Para ' + esc(x.paraNome) + ' · ' + x.pecas + ' peças' + (x.busca ? ' <span class="pill ok">eu busco</span>' : '') + '</div><div class="mu">Conferido em ' + dt(x.desde) + dias(x.dias) + ' · sem romaneio</div>' + bt(x) + '</div></div>'; }).join('');
+  });
+  h += '</div>';
+  var cm = ac.filter(comigo);
+  h += '<div class="card" id="comigo"><h2>Está com você' + (cm.length ? ': ' + cm.length : '') + '</h2>' + (cm.length ? cm.map(function (x) {
+    var passo = x.via && x.viaEtapa == 'indo';
+    return '<div class="item"><div class="nm"><div class="ds">' + esc(x.deNome) + ' → ' + esc(x.paraNome) + ' · ' + x.pecas + ' peças</div><div class="mu">Romaneio ' + esc(x.romaneio) + ' · você pegou em ' + dt(x.viaEtapa == 'saiu' ? x.via_saiu_em : x.enviado_em) + (passo ? ' · deixa no ' + esc(x.viaNome) + ', de passagem' : '') + '</div>'
+      + (passo ? '<div class="lin" style="margin-top:6px"><button class="btn ok pq" data-avia="' + x.id + '|chegou">Deixei no ' + esc(x.viaNome) + '</button></div>' : hDeixei(x, 'Deixei no')) + '</div></div>';
+  }).join('') : '<div class="mu">Nenhum saco com você.</div>') + '</div>';
+  return h + hJaSairam(p);
+}
+// "Já saíram, esperando o destino confirmar": alterar o que a loja marcou (não saiu, corrigir, chegou ao Flamboyant)
+function hJaSairam(p) {
+  var ac = (p.aCaminho || []).filter(function (x) { return x.viaEtapa != 'na_loja'; });
+  return '<div class="card" id="jasairam"><h2>Já saíram, esperando o destino confirmar</h2><div class="mu">"Não saiu" volta o lote para a loja e "Corrigir" troca quem levou, o dia ou o frete.</div>' + (ac.length ? porLoja('r-saiu', ac, function (x) { return 'Para o ' + x.paraNome; }, function (x) {
+    return '<div class="item"><div class="nm"><div class="ds">' + esc(x.deNome) + ' → ' + esc(x.paraNome) + ' · ' + x.pecas + ' peças</div><div class="mu">Romaneio ' + esc(x.romaneio) + ' · saiu em ' + dt(x.enviado_em) + (x.levou ? ' com ' + esc(x.levou) : ' · <b>sem quem levou</b>') + (x.frete ? ' · frete R$ ' + x.frete.toFixed(2).replace('.', ',') + (x.pago ? ' (pago)' : '') : '') + dias(x.dias) + ' · baixa dada ' + (x.reg == 'painel' ? 'por você' : 'pela loja') + (x.deixado_em ? ' · <b>deixado no destino em ' + dt(x.deixado_em) + '</b>' : '') + '</div>'
+      + (x.via ? '<div class="mu"><span class="pill">passa pelo ' + esc(x.viaNome) + '</span> ' + esc(x.viaTexto) + (x.frete2 ? ' · frete do 2º trecho R$ ' + x.frete2.toFixed(2).replace('.', ',') + (x.pago2 ? ' (pago)' : '') : '') + '</div>' : '')
+      + (AFORM == x.id ? hFormSaidaAdm(p, x.id, x) : '<div class="lin" style="margin-top:6px">'
+        + (!x.via || x.viaEtapa == 'indo' ? '<button class="btn sec pq" data-anaosaiu="' + x.id + '">Não saiu</button><button class="btn sec pq" data-aform="' + x.id + '">Corrigir</button>' : '')
+        + (x.viaEtapa == 'indo' ? '<button class="btn ok pq" data-avia="' + x.id + '|chegou">Chegou ao ' + esc(x.viaNome) + '</button>' : '')
+        + (x.viaEtapa == 'saiu' ? '<button class="btn sec pq" data-avia="' + x.id + '|desfaz">Desfazer a última baixa</button>' : '') + '</div>') + '</div></div>';
+  }, resSacos()) : '<div class="mu">Nenhum saco a caminho.</div>') + '</div>';
+}
+// 3. Sacos: onde está cada saco, atrasos, lotes, o que cada loja fez, transferências fora do app
+function pSacos(p) {
+  var h = hOnde(p) + hLinhaSaco(p);
+  h += '<div class="card" id="atrasos"><h2>Atrasos</h2>' + (p.atrasos.length ? '<div class="tabw"><table><tr><th>Etapa</th><th>Onde</th><th>Dias</th><th>Detalhe</th></tr>' + p.atrasos.map(function (a) { return '<tr><td><span class="pill er">' + esc(a.tipo) + '</span></td><td>' + esc(a.rota) + '</td><td>' + a.dias + '</td><td>' + esc(a.detalhe) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nenhum atraso.</div>') + '</div>';
+  h += '<div class="card"><h2>Lotes (30 dias)</h2>' + (p.lotes.length ? '<div class="tabw"><table><tr><th>Rota</th><th>Situação</th><th>Peças</th><th>Liberado</th><th>Romaneio</th><th>Saiu</th><th>Quem levou</th><th>Entrada</th></tr>' + p.lotes.map(function (l) { return '<tr><td>' + esc(l.rota) + '</td><td>' + esc(ST_LOTE[l.status] || l.status) + (l.nao_encontradas ? ' <span class="pill er">' + l.nao_encontradas + ' não encontrada(s)</span>' : '') + '</td><td>' + l.pecas + '</td><td>' + dt(l.liberado_em) + '</td><td>' + (l.id ? '<button class="lnk" data-saco="' + esc(l.id) + '">' + esc(l.romaneio || 'ver') + '</button>' : esc(l.romaneio || '')) + '</td><td>' + dt(l.enviado_em) + '</td><td>' + esc(l.levou || '') + '</td><td>' + dt(l.entrada_em) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nenhum lote ainda.</div>') + '</div>';
+  if (p.foraDoApp.length) h += '<div class="card"><h2>Transferências fora do app (30 dias)</h2>' + p.foraDoApp.map(function (x) { return '<div class="mu" style="padding:4px 0">' + esc(x) + '</div>'; }).join('') + '</div>';
+  return h + hAtividade(p);
+}
+// 4. Contagens: abrir contagem, contagens das lojas próprias e da rede, acompanhamento por loja
+function pContagens(p) { return hAbrirContagem(p) + hContagens(p) + hAcomp(p); }
+// 5. MX: fluxo dos pedidos, outras pendências, estoque, pedidos, reposição
+function pMx(p) {
+  var h = '';
+  (p.fornecedores || []).forEach(function (F) { h += (F.fluxoPed ? hFluxoForn(F) : F.etapas ? hEtapasForn(F.etapas, { nome: F.nome, forn: F.id, notas: F.aguardandoNota }) : '') + hTarefasForn(F.tarefas, { titulo: F.nome + ': outras pendências', forn: F.id }); });
+  return h + hFornPainel(p) + hReposicao(p);
+}
+// 6. Cobrar e pagar: divergências (cobrança à Alterdata) e fretes
+function pCobrar(p) {
+  var cob = p.divergencias.filter(function (d) { return d.tipo == 'sem_entrada' || d.tipo == 'entrada_diferente'; });
+  var h = '<div class="card" id="divergencias"><h2>Divergências</h2>' + (cob.length ? '<div class="aviso av">' + cob.length + ' para cobrar da Alterdata (entrada não lançada ou diferente).</div>' : '')
+    + (p.divergencias.length ? p.divergencias.map(function (d) { return '<div class="item"><div class="nm"><div><span class="pill ' + (d.status == 'cobrada' ? 'av' : 'er') + '">' + esc(TIPO_DIV[d.tipo] || d.tipo) + (d.status == 'cobrada' ? ' · cobrada' : '') + '</span> <span class="mu">' + esc(d.rota) + ' · ' + dt(d.quando) + '</span></div><div>' + esc(d.detalhe) + '</div><div class="lin" style="margin-top:6px">' + (d.acerta ? '<button class="btn pq" data-acerta="' + d.id + '">A peça foi no saco: acertar o lote</button>' : '') + (d.status != 'cobrada' ? '<button class="btn sec pq" data-div="' + d.id + '|cobrada">Cobrada</button>' : '') + '<button class="btn sec pq" data-div="' + d.id + '|resolvida">Resolvida</button></div></div></div>'; }).join('') : '<div class="mu">Nenhuma divergência aberta.</div>') + '</div>';
+  return h + hFretes(p);
+}
+// 7. Ajustes: rotina, liga e desliga, parâmetros, prestadores, fila, zerados, coleções, registro
+function pAjustes(p) {
+  var h = '<div class="card"><div class="lin" style="margin-top:0"><button class="btn" id="rodar">Rodar a rotina agora</button><select id="vercomo"><option value="">Ver como loja…</option><option value="43">Flamboyant</option><option value="1097">Goiânia Shopping</option><option value="45">Terraço</option>' + (p.rede || []).map(function (x) { return '<option value="' + x.filial + '">' + esc(x.nome) + ' (bipador)</option>'; }).join('') + '</select></div>'
     + '<div class="lin"><button class="btn sec" id="simular">Simular remontagem dos lotes</button><button class="btn sec" id="remontar">Remontar lotes agora</button></div>'
     + '<div class="mu" style="margin-top:6px">Remontar desfaz os lotes ainda em separação (nenhuma peça conferida) e monta de novo pela prioridade e pelo tamanho de lote atuais. Simular mostra o resultado sem mudar nada.</div></div>';
   if (SIMUL) h += hSimulacao(SIMUL, p);
-  h += hLiga(p); // v2.25: o que está ligado e desligado
-  h += hOnde(p);
-  (p.fornecedores || []).forEach(function (F) { h += (F.fluxoPed ? hFluxoForn(F) : F.etapas ? hEtapasForn(F.etapas, { nome: F.nome, forn: F.id, notas: F.aguardandoNota }) : '') /* v2.26: no painel do Raphael, o fluxo no lugar das quatro etapas */ + hTarefasForn(F.tarefas, { titulo: F.nome + ': outras pendências', forn: F.id }); }); // v2.21: a visão do fornecedor sobe para o alto do painel
-  h += hFornPainel(p);
-  h += hReposicao(p); // v2.25
-  h += hRetirada(p);
-  h += hAtividade(p);
-  h += hAcomp(p);
-  h += '<div class="card"><h2>Atrasos</h2>' + (p.atrasos.length ? '<div class="tabw"><table><tr><th>Etapa</th><th>Onde</th><th>Dias</th><th>Detalhe</th></tr>' + p.atrasos.map(function (a) { return '<tr><td><span class="pill er">' + esc(a.tipo) + '</span></td><td>' + esc(a.rota) + '</td><td>' + a.dias + '</td><td>' + esc(a.detalhe) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nenhum atraso.</div>') + '</div>';
-  var cob = p.divergencias.filter(function (d) { return d.tipo == 'sem_entrada' || d.tipo == 'entrada_diferente'; });
-  h += '<div class="card"><h2>Divergências</h2>' + (cob.length ? '<div class="aviso av">' + cob.length + ' para cobrar da Alterdata (entrada não lançada ou diferente).</div>' : '')
-    + (p.divergencias.length ? p.divergencias.map(function (d) { return '<div class="item"><div class="nm"><div><span class="pill ' + (d.status == 'cobrada' ? 'av' : 'er') + '">' + esc(TIPO_DIV[d.tipo] || d.tipo) + (d.status == 'cobrada' ? ' · cobrada' : '') + '</span> <span class="mu">' + esc(d.rota) + ' · ' + dt(d.quando) + '</span></div><div>' + esc(d.detalhe) + '</div><div class="lin" style="margin-top:6px">' + (d.acerta ? '<button class="btn pq" data-acerta="' + d.id + '">A peça foi no saco: acertar o lote</button>' : '') + (d.status != 'cobrada' ? '<button class="btn sec pq" data-div="' + d.id + '|cobrada">Cobrada</button>' : '') + '<button class="btn sec pq" data-div="' + d.id + '|resolvida">Resolvida</button></div></div></div>'; }).join('') : '<div class="mu">Nenhuma divergência aberta.</div>') + '</div>';
-  h += '<div class="card"><h2>Contagens</h2>' + (p.negativos ? '<div class="mu" style="margin-bottom:6px">Estoque negativo, contagens abertas: ' + p.negativos.map(function (x) { return esc(x.loja) + ' ' + x.abertas + (x.ajuste ? ' (+' + x.ajuste + ' com ajuste pendente)' : ''); }).join(' · ') + '. Limite por loja no parâmetro CONTA_NEG_DIA.</div>' : '') + (p.contagens.length ? (function (fc) { var pr = p.contagens.filter(function (c) { return c.propria !== false; }), fq = p.contagens.filter(function (c) { return c.propria === false; }); return (fq.length ? '<h3>Lojas próprias</h3>' : '') + (porLoja('c-pr', pr, function (c) { return c.loja; }, fc, resCont) || '<div class="mu">Nenhuma contagem.</div>') + (fq.length ? '<h3>Lojas de franqueados</h3>' + porLoja('c-fq', fq, function (c) { return c.loja; }, fc, resCont) : ''); })(function (c) {
+  h += hLiga(p) + hColecoes(p);
+  h += '<div class="card"><h2>Parâmetros</h2>' + p.parametros.map(function (x) { return '<div class="param"><div><b>' + esc(x.chave) + '</b><div class="mu">' + esc(x.obs) + '</div></div><input data-pv="' + esc(x.chave) + '" value="' + esc(x.valor) + '"><button class="btn sec pq" data-ps="' + esc(x.chave) + '">Salvar</button></div>'; }).join('') + '</div>';
+  h += hPrestadores(p);
+  h += '<div class="card"><h2>Fila para os próximos lotes</h2><div class="mu">Peças por categoria de prioridade: normal sai primeiro; tamanho isolado (sem outro tamanho da cor no destino) e parado (a rede não vendeu em 90 dias) por último. "Juntar grade" conta quantas dessas peças vão fechar grade (já estão dentro das categorias).</div>' + (p.acumulando.length ? '<div class="tabw"><table><tr><th>Rota</th><th>Peças</th><th>Normal</th><th>Isolado</th><th>Parado</th><th>Juntar grade</th><th>Lote</th><th>Desde</th></tr>' + p.acumulando.map(function (a) { return '<tr><td>' + esc(a.rota) + '</td><td>' + a.pecas + '</td><td>' + (a.normal || 0) + '</td><td>' + (a.isolado || 0) + '</td><td>' + (a.parado || 0) + '</td><td>' + (a.grade || 0) + '</td><td>' + a.lote + '</td><td>' + dt(a.desde) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nada na fila.</div>') + '</div>';
+  h += '<div class="card"><h2>Zerados sem doador: ' + p.rupturas.total + '</h2><div class="mu">Retrato de ' + dt(p.rupturas.data) + ': ' + p.rupturas.porLoja.map(function (x) { return esc(x.loja) + ' ' + x.n; }).join(' · ') + '. Nenhuma outra loja pode ceder e a rede vendeu em 90 dias: é compra, não transferência.</div>' + (p.rupturas.lista.length ? '<details><summary>Ver as ' + p.rupturas.lista.length + ' que mais vendem na rede</summary><div class="tabw"><table><tr><th>Loja</th><th>Produto</th><th>Tam.</th><th>Venda rede</th><th>Por quê</th></tr>' + p.rupturas.lista.map(function (r) { return '<tr><td>' + esc({ 43: 'Flamboyant', 45: 'Terraço', 1097: 'Goiânia Shopping' }[r.para] || r.para) + '</td><td>' + esc(r.ref + ' ' + r.descricao + ' ' + r.cor) + '</td><td>' + esc(r.tamanho) + '</td><td>' + esc(r.venda_rede) + '</td><td>' + esc(r.motivo) + '</td></tr>'; }).join('') + '</table></div></details>' : '') + '</div>';
+  h += '<div class="card"><details><summary>Registro da rotina</summary>' + p.log.map(function (l) { return '<div class="mu" style="padding:4px 0;word-break:break-word">' + esc(l.quando + ' · ' + l.acao + ' · ' + l.detalhe) + '</div>'; }).join('') + '</details></div>';
+  return h;
+}
+function hContagens(p) {
+  var h = '';
+  h += '<div class="card" id="contagens"><h2>Contagens</h2>' + (p.negativos ? '<div class="mu" style="margin-bottom:6px">Estoque negativo, contagens abertas: ' + p.negativos.map(function (x) { return esc(x.loja) + ' ' + x.abertas + (x.ajuste ? ' (+' + x.ajuste + ' com ajuste pendente)' : ''); }).join(' · ') + '. Limite por loja no parâmetro CONTA_NEG_DIA.</div>' : '') + (p.contagens.length ? (function (fc) { var pr = p.contagens.filter(function (c) { return c.propria !== false; }), fq = p.contagens.filter(function (c) { return c.propria === false; }); return (fq.length ? '<h3>Lojas próprias</h3>' : '') + (porLoja('c-pr', pr, function (c) { return c.loja; }, fc, resCont) || '<div class="mu">Nenhuma contagem.</div>') + (fq.length ? '<h3>Lojas de franqueados</h3>' + porLoja('c-fq', fq, function (c) { return c.loja; }, fc, resCont) : ''); })(function (c) {
     var r = c.resultado, nomes = c.grade || {};
     var eti = r && r.etiquetas && r.etiquetas.troca ? '<div class="mu" style="margin-top:6px"><b>Físico × etiqueta</b> (etiqueta trocada: reetiquetar)</div><table><tr><th>Código</th><th>Produto</th><th>Físico</th><th>Etiqueta</th></tr>' + r.etiquetas.diferencas.map(function (x) { var g = nomes[x.sku] || {}; return '<tr><td>' + esc(x.sku) + '</td><td>' + esc([g.d, g.c, g.t].filter(Boolean).join(' ')) + '</td><td>' + x.fisico + '</td><td>' + x.etiqueta + '</td></tr>'; }).join('') + '</table>' : '';
     var dif = r && r.diferencas && r.diferencas.length ? '<table><tr><th>Código</th><th>Tamanho</th><th>Físico</th><th>' + (r.conta && Object.keys(r.conta).length ? 'Esperado' : 'Sistema') + '</th><th>Ajuste</th></tr>' + r.diferencas.map(function (x) { var g = nomes[x.sku] || {}; return '<tr><td>' + esc(x.sku) + '</td><td>' + esc((g.c || '') + ' ' + (g.t || '')) + '</td><td>' + x.fisico + '</td><td>' + x.sistema + '</td><td>' + (x.diferenca > 0 ? '+' : '') + x.diferenca + '</td></tr>'; }).join('') + '</table>' : '';
@@ -547,23 +657,34 @@ function renderPainel() {
     var kx = r && r.kardex ? '<div class="mu">Ajuste no sistema: ' + r.kardex.skus_ok + ' de ' + r.kardex.skus + ' códigos conferidos no kardex (' + dt(r.kardex.conferido) + ').</div>' : '';
     var ob = r && r.obs ? '<div class="mu">' + esc(r.obs) + '</div>' : '';
     var avc = c.aviso && c.status == 'ajuste_pendente' ? '<div class="aviso av">' + esc(c.aviso) + '</div>' : '';
-    return '<div class="item"><div class="nm"><div><span class="pill ' + (c.status == 'ajuste_pendente' || c.status == 'verificar_venda' ? 'av' : (['ajustada', 'sem_diferenca', 'venda_confirmada'].indexOf(c.status) >= 0 ? 'ok' : '')) + '">' + esc(c.status.replace(/_/g, ' ')) + '</span> <b>' + esc(c.loja) + '</b> · ref ' + esc(c.ref) + ' ' + esc(c.cor || '(referência inteira)') + (c.origem == 'negativo' ? ' <span class="pill">estoque negativo</span>' : (c.origem == 'fantasma' ? ' <span class="pill">saldo parado</span>' : (c.origem == 'livre' ? ' <span class="pill">aberta pela loja</span>' : ''))) + '</div>' + vd + kx + ob + avc + '<div class="mu">Aberta ' + dt(c.aberta_em) + (c.contada_em ? ' · contada ' + dt(c.contada_em) : '') + (r ? ' · físico ' + r.totalFisico + ' × sistema ' + r.totalSistema + (r.referencia ? ' (' + esc(r.referencia) + ')' : '') : '') + '</div>' + vinf + cta + (dif ? '<div class="mu" style="margin-top:6px"><b>Físico × ' + (cta ? 'esperado' : 'sistema') + '</b> (ajuste de estoque)</div>' + dif : '') + eti + (c.status == 'ajuste_pendente' ? '<div class="lin"><button class="btn sec pq" data-ajust="' + c.id + '">Ajuste lançado</button></div>' : '') + '</div></div>';
+    return '<div class="item"><div class="nm"><div><span class="pill ' + (c.status == 'ajuste_pendente' || c.status == 'verificar_venda' ? 'av' : (['ajustada', 'sem_diferenca', 'venda_confirmada'].indexOf(c.status) >= 0 ? 'ok' : '')) + '">' + esc(c.status.replace(/_/g, ' ')) + '</span> <b>' + esc(c.loja) + '</b> · ref ' + esc(c.ref) + ' ' + esc(c.cor || '(referência inteira)') + (c.origem == 'negativo' ? ' <span class="pill">estoque negativo</span>' : (c.origem == 'fantasma' ? ' <span class="pill">saldo parado</span>' : (c.origem == 'livre' ? ' <span class="pill">aberta pela loja</span>' : (c.origem == 'painel' ? ' <span class="pill">aberta pelo painel</span>' : '')))) + '</div>' + vd + kx + ob + avc + '<div class="mu">Aberta ' + dt(c.aberta_em) + (c.contada_em ? ' · contada ' + dt(c.contada_em) : '') + (r ? ' · físico ' + r.totalFisico + ' × sistema ' + r.totalSistema + (r.referencia ? ' (' + esc(r.referencia) + ')' : '') : '') + '</div>' + vinf + cta + (dif ? '<div class="mu" style="margin-top:6px"><b>Físico × ' + (cta ? 'esperado' : 'sistema') + '</b> (ajuste de estoque)</div>' + dif : '') + eti + (c.status == 'ajuste_pendente' ? '<div class="lin"><button class="btn sec pq" data-ajust="' + c.id + '">Ajuste lançado</button></div>' : '') + '</div></div>';
   }) : '<div class="mu">Nenhuma contagem.</div>') + '</div>';
-  h += '<div class="card"><h2>Fila para os próximos lotes</h2><div class="mu">Peças por categoria de prioridade: normal sai primeiro; tamanho isolado (sem outro tamanho da cor no destino) e parado (a rede não vendeu em 90 dias) por último. "Juntar grade" conta quantas dessas peças vão fechar grade (já estão dentro das categorias).</div>' + (p.acumulando.length ? '<div class="tabw"><table><tr><th>Rota</th><th>Peças</th><th>Normal</th><th>Isolado</th><th>Parado</th><th>Juntar grade</th><th>Lote</th><th>Desde</th></tr>' + p.acumulando.map(function (a) { return '<tr><td>' + esc(a.rota) + '</td><td>' + a.pecas + '</td><td>' + (a.normal || 0) + '</td><td>' + (a.isolado || 0) + '</td><td>' + (a.parado || 0) + '</td><td>' + (a.grade || 0) + '</td><td>' + a.lote + '</td><td>' + dt(a.desde) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nada na fila.</div>') + '</div>';
-  h += '<div class="card"><h2>Lotes (30 dias)</h2>' + (p.lotes.length ? '<div class="tabw"><table><tr><th>Rota</th><th>Situação</th><th>Peças</th><th>Liberado</th><th>Romaneio</th><th>Saiu</th><th>Quem levou</th><th>Entrada</th></tr>' + p.lotes.map(function (l) { return '<tr><td>' + esc(l.rota) + '</td><td>' + esc(ST_LOTE[l.status] || l.status) + (l.nao_encontradas ? ' <span class="pill er">' + l.nao_encontradas + ' não encontrada(s)</span>' : '') + '</td><td>' + l.pecas + '</td><td>' + dt(l.liberado_em) + '</td><td>' + esc(l.romaneio || '') + '</td><td>' + dt(l.enviado_em) + '</td><td>' + esc(l.levou || '') + '</td><td>' + dt(l.entrada_em) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nenhum lote ainda.</div>') + '</div>';
-  h += '<div class="card"><h2>Zerados sem doador: ' + p.rupturas.total + '</h2><div class="mu">Retrato de ' + dt(p.rupturas.data) + ': ' + p.rupturas.porLoja.map(function (x) { return esc(x.loja) + ' ' + x.n; }).join(' · ') + '. Nenhuma outra loja pode ceder e a rede vendeu em 90 dias: é compra, não transferência.</div>' + (p.rupturas.lista.length ? '<details><summary>Ver as ' + p.rupturas.lista.length + ' que mais vendem na rede</summary><div class="tabw"><table><tr><th>Loja</th><th>Produto</th><th>Tam.</th><th>Venda rede</th><th>Por quê</th></tr>' + p.rupturas.lista.map(function (r) { return '<tr><td>' + esc({ 43: 'Flamboyant', 45: 'Terraço', 1097: 'Goiânia Shopping' }[r.para] || r.para) + '</td><td>' + esc(r.ref + ' ' + r.descricao + ' ' + r.cor) + '</td><td>' + esc(r.tamanho) + '</td><td>' + esc(r.venda_rede) + '</td><td>' + esc(r.motivo) + '</td></tr>'; }).join('') + '</table></div></details>' : '') + '</div>';
-  if (p.foraDoApp.length) h += '<div class="card"><h2>Transferências fora do app (30 dias)</h2>' + p.foraDoApp.map(function (x) { return '<div class="mu" style="padding:4px 0">' + esc(x) + '</div>'; }).join('') + '</div>';
-  h += hFretes(p);
-  h += '<div class="card"><h2>Parâmetros</h2>' + p.parametros.map(function (x) { return '<div class="param"><div><b>' + esc(x.chave) + '</b><div class="mu">' + esc(x.obs) + '</div></div><input data-pv="' + esc(x.chave) + '" value="' + esc(x.valor) + '"><button class="btn sec pq" data-ps="' + esc(x.chave) + '">Salvar</button></div>'; }).join('') + '</div>';
-  h += '<div class="card"><details><summary>Registro da rotina</summary>' + p.log.map(function (l) { return '<div class="mu" style="padding:4px 0;word-break:break-word">' + esc(l.quando + ' · ' + l.acao + ' · ' + l.detalhe) + '</div>'; }).join('') + '</details></div>';
-  $('conteudo').innerHTML = h;
-  $('rodar').onclick = function () { acao('rodar', {}, 'Rotina executada.'); };
-  $('simular').onclick = function () { acao('remontar', { simular: true }, 'Simulação pronta.').then(function (o) { if (o && o.rodada) { SIMUL = o.rodada; render(); } }); };
-  $('remontar').onclick = function () { if (!confirm('Remontar os lotes que ainda estão em separação? As lojas passam a ver os lotes novos.')) return; acao('remontar', {}, 'Lotes remontados.').then(function (o) { if (o && o.rodada) { SIMUL = o.rodada; render(); } }); };
-  if ($('rodarrede')) $('rodarrede').onclick = function () { acao('rodarRede', {}, 'Fila das lojas da rede atualizada.'); };
-  if ($('verfranq')) $('verfranq').onchange = function () { if (!this.value) return; FRANQ_ADM = Number(this.value); api('estado').then(function (o) { FRANQ = o.franq; render(); }).catch(function (e) { FRANQ_ADM = null; toast(e.message, 'er'); }); };
-  $('vercomo').onchange = function () { if (!this.value) return; LOJA_ADM = Number(this.value); ABA = null; api('estado').then(function (o) { EST = o.estado; render(); }).catch(function (e) { toast(e.message, 'er'); }); };
+  return h;
 }
+// v2.27 (item 6) — Linha do tempo de um saco: pelo romaneio, ou tocando no romaneio na lista de lotes.
+var SACO = null;
+function hLinhaSaco(p) {
+  var h = '<div class="card" id="linhasaco"><h2>Linha do tempo de um saco</h2><div class="mu">Tudo o que aconteceu com o saco, do lote liberado à conferência no sistema.</div><div class="lin"><input id="sacorom" inputmode="numeric" placeholder="romaneio" value="' + esc(SACO && SACO.txt || '') + '"><button class="btn" data-saco="" style="flex:0 0 auto">Ver</button></div>';
+  if (SACO && SACO.r) { var r = SACO.r; h += '<div class="flxtl" style="margin-top:10px"><div><b>' + esc(r.rota) + (r.romaneio ? ' · romaneio ' + esc(r.romaneio) : '') + ' · ' + r.pecas + ' peças</b>' + (r.via ? ' · passa pelo ' + esc(r.via) : '') + ' · ' + esc(ST_LOTE[r.status] || r.status) + '</div>' + (r.eventos.length ? r.eventos.map(function (e) { return '<div>' + dt(e.em) + (e.em.length > 10 ? ' ' + esc(e.em.slice(11, 16)) : '') + ' · ' + esc(e.o) + '</div>'; }).join('') : '<div>Nada registrado ainda.</div>') + '</div>'; }
+  return h + '</div>';
+}
+$('conteudo').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-saco]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
+  var txt = b.dataset.saco || ($('sacorom') || {}).value || ''; txt = String(txt).trim(); if (!txt) { toast('Digite o romaneio.', 'er'); return; }
+  api('linhaSaco', b.dataset.saco ? { lote: txt } : { romaneio: txt }).then(function (o) { SACO = { txt: o.saco.romaneio || txt, r: o.saco }; ABAP = ABAP == 'tudo' ? 'tudo' : 'sacos'; render(); var c = $('linhasaco'); c && c.scrollIntoView(); }).catch(function (e) { toast(e.message, 'er'); });
+});
+// v2.27 (item 1) — Abrir contagem de uma referência inteira numa loja própria (decisão do Raphael, 30/11: a referência inteira).
+function hAbrirContagem(p) {
+  return '<div class="card" id="abrircont"><h2>Abrir contagem de uma referência</h2><div class="mu">Numa loja própria, todas as cores e tamanhos da referência. A loja vê na aba Contar e conta como as outras (cega e dupla). Enquanto a contagem está aberta, a referência não cede nem recebe peça.</div>'
+    + '<div class="lin"><select id="acloja"><option value="">Loja…</option><option value="43">Flamboyant</option><option value="1097">Goiânia Shopping</option><option value="45">Terraço</option></select><input id="acref" inputmode="numeric" placeholder="referência"><button class="btn" data-abrcont style="flex:0 0 auto">Abrir contagem</button></div></div>';
+}
+$('conteudo').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-abrcont]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
+  var f = $('acloja').value, r = $('acref').value.trim(); if (!f || !r) { toast('Escolha a loja e digite a referência.', 'er'); return; }
+  if (!confirm('Abrir a contagem da ref ' + r + ' inteira no ' + $('acloja').selectedOptions[0].textContent + '? A loja passa a ver na aba Contar.')) return;
+  acao('abrirContagem', { filial: Number(f), ref: r });
+});
+function hColecoes(p) { return ''; }
 function resCont(l) { var k = {}; l.forEach(function (c) { var e = c.status.replace(/_/g, ' '); k[e] = (k[e] || 0) + 1; }); return l.length + (l.length == 1 ? ' contagem' : ' contagens') + ' · ' + Object.keys(k).map(function (e) { return k[e] + ' ' + e; }).join(', '); }
 // v2.19 — Painel recolhível por loja: cada grupo abre numa linha por loja com os totais; tocar na linha abre os itens.
 // O que foi aberto continua aberto enquanto a página está em uso (DOB), inclusive depois de apertar um botão.
@@ -586,10 +707,14 @@ function hDeixei(x, rot) { return '<div class="lin" style="margin-top:6px"><inpu
 function hTarefas(p) {
   var r = p.retirada || [], ac = p.aCaminho || [], n = 0, h = '';
   // cada bloco é um tipo de tarefa; dentro dele, uma linha por loja (v2.19)
-  var bloco = function (chave, tit, lista, lojaDe, fLinha, nota, fResumo) { if (!lista.length) return; n += lista.length; h += '<h3>' + tit + ' <span class="pill av">' + lista.length + '</span></h3>' + (nota ? '<div class="mu">' + nota + '</div>' : '') + porLoja('t-' + chave, lista, lojaDe, fLinha, fResumo); };
+  var ABA_T = { buscar: ['levar', 'abrir Levar'], comigo: ['levar', 'abrir Levar'], ajustes: ['contagens', 'abrir Contagens'], div: ['cobrar', 'abrir Cobrar e pagar'], fretes: ['cobrar', 'abrir Cobrar e pagar'], parado: ['sacos', 'abrir Sacos'] }; // v2.27: cada bloco leva para a aba certa
+  var bloco = function (chave, tit, lista, lojaDe, fLinha, nota, fResumo) { if (!lista.length) return; n += lista.length; h += '<h3>' + tit + ' <span class="pill av">' + lista.length + '</span>' + (ABAP && ABAP != 'tudo' && ABA_T[chave] ? irAba(ABA_T[chave][0], ABA_T[chave][1]) : '') + '</h3>' + (nota ? '<div class="mu">' + nota + '</div>' : '') + porLoja('t-' + chave, lista, lojaDe, fLinha, fResumo); };
   var item = function (tit, sub, bot) { return '<div class="item"><div class="nm"><div class="ds">' + tit + '</div>' + (sub ? '<div class="mu">' + sub + '</div>' : '') + (bot || '') + '</div></div>'; };
   var origem = function (rota) { return String(rota || '').split(' → ')[0]; };
-  bloco('buscar', 'Buscar', r.filter(function (x) { return x.busca; }), function (x) { return 'No ' + x.deNome; }, function (x) {
+  var semDono = r.filter(function (x) { return x.pronto && !x.busca; });
+  n += semDono.length;
+  if (semDono.length) h += '<div class="aviso ok" style="margin-top:8px"><b>Levar: ' + semDono.length + (semDono.length == 1 ? ' saco pronto' : ' sacos prontos') + ' nas lojas sem quem leve</b> (' + uniq(semDono.map(function (x) { return x.deNome; })).join(', ') + ').' + irAba('levar', 'Ver o que levar e de onde') + '</div>';
+  bloco('buscar', 'Levar: você marcou "Eu busco"', r.filter(function (x) { return x.busca; }), function (x) { return 'No ' + x.deNome; }, function (x) {
     return item('Para ' + esc(x.paraNome) + ' · ' + x.pecas + ' peças', x.pronto ? 'Romaneio ' + esc(x.romaneio) + ' · pronto desde ' + dt(x.desde) + dias(x.dias) : 'Conferido em ' + dt(x.desde) + ' · <b>a loja ainda não lançou no sistema: não dá para levar</b>',
       x.pronto ? '<div class="lin" style="margin-top:6px"><button class="btn ok pq" data-peguei="' + x.id + '">Peguei' + (x.via ? ', levo direto' : '') + '</button>' + (x.via ? '<button class="btn ok pq" data-peguei="' + x.id + '|via">Peguei, deixo no ' + esc(x.viaNome) + '</button>' : '') + '</div>' : '');
   }, '', resSacos());
@@ -614,9 +739,7 @@ function hTarefas(p) {
   }, 'Total em aberto: ' + brl(p.fretesAberto) + '.', function (l) { var v = 0; l.forEach(function (x) { v += Number(x.valor) || 0; }); return l.length + (l.length == 1 ? ' frete' : ' fretes') + ' · ' + brl(v); });
   bloco('parado', 'Parado esperando outra pessoa', p.atrasos || [], function (a) { return a.loja || origem(a.rota); }, function (a) { return item('<span class="pill er">' + esc(a.tipo) + '</span> ' + esc(a.rota) + ' · ' + a.dias + (a.dias == 1 ? ' dia' : ' dias'), esc(a.detalhe)); },
     'Aqui a ação é cobrar a loja. Na mesma ordem da tela Hoje da loja: primeiro o que libera mercadoria para vender.', function (l) { var mx = 0, tp = {}; l.forEach(function (a) { if (a.dias > mx) mx = a.dias; tp[a.tipo] = (tp[a.tipo] || 0) + 1; }); var PLU = { 'Contagem': 'contagens', 'Separação': 'separações', 'Lançamento no sistema': 'lançamentos no sistema', 'Saída da loja': 'saídas da loja', 'Recebimento': 'recebimentos', 'Confirmação do recebimento': 'confirmações do recebimento' }; return l.length + (l.length == 1 ? ' item' : ' itens') + ' · ' + Object.keys(tp).map(function (k) { return tp[k] + ' ' + (tp[k] == 1 ? k.toLowerCase() : (PLU[k] || k.toLowerCase())); }).join(', ') + ' · o mais antigo há ' + mx + (mx == 1 ? ' dia' : ' dias'); });
-  var semDono = r.filter(function (x) { return x.pronto && !x.busca; }).length;
-  return '<div class="card" id="tarefas"><h2>O que eu tenho que fazer' + (n ? ': ' + n : '') + '</h2>' + (n ? '<div class="mu">Toque na loja para abrir.</div>' + h : '<div class="mu">Nada para fazer agora.</div>')
-    + (semDono ? '<div class="mu" style="margin-top:8px">' + semDono + (semDono == 1 ? ' lote pronto' : ' lotes prontos') + ' nas lojas sem "eu busco" marcado: veja em Retirada e saída.</div>' : '') + '</div>';
+  return '<div class="card" id="tarefas"><h2>O que eu tenho que fazer' + (n ? ': ' + n : '') + '</h2>' + (n ? '<div class="mu">Toque na loja para abrir.</div>' + h : '<div class="mu">Nada para fazer agora.</div>') + '</div>';
 }
 // v2.17 — Onde está cada saco: da loja de origem até a entrada no sistema da loja de destino.
 function hOnde(p) {
@@ -759,12 +882,15 @@ function renderFranq() {
 }
 function hFretes(p) {
   var f = p.fretes || [];
-  var h = '<div class="card"><h2>Fretes a pagar: ' + brl(p.fretesAberto) + '</h2><div class="mu">Entregas de motoboy com custo. O app só registra; o pagamento é feito fora dele.</div>'
+  var h = '<div class="card" id="fretes"><h2>Fretes a pagar: ' + brl(p.fretesAberto) + '</h2><div class="mu">Entregas de motoboy com custo. O app só registra; o pagamento é feito fora dele.</div>'
     + (f.length ? '<div class="tabw"><table><tr><th>Saiu</th><th>Rota</th><th>Motoboy</th><th>Valor</th><th>Pix / conta</th><th></th></tr>' + f.map(function (x) {
       return '<tr><td>' + dt(x.saiu) + '</td><td>' + esc(x.rota) + '<div class="mu">romaneio ' + esc(x.romaneio) + '</div></td><td>' + esc(x.prestador) + '</td><td>' + brl(x.valor) + '</td><td>' + (x.pix ? esc(x.pix) : '<span class="pill av">sem Pix</span>') + '</td><td>'
         + (x.pago_em ? 'pago em ' + dt(x.pago_em) + ' <button class="btn sec pq" data-fpago="' + x.lote + '|1|' + (x.trecho || 1) + '">Desfazer</button>' : '<button class="btn sec pq" data-fpago="' + x.lote + '||' + (x.trecho || 1) + '">Pago</button>') + '</td></tr>';
     }).join('') + '</table></div>' : '<div class="mu" style="margin-top:8px">Nenhum frete registrado.</div>') + '</div>';
-  var pr = p.prestadores || [];
+  return h;
+}
+function hPrestadores(p) {
+  var pr = p.prestadores || [], h = '';
   h += '<div class="card"><h2>Motoboys e prestadores</h2><div class="mu">A loja só escolhe o nome. Nome novo digitado pela loja entra aqui como pendente, para você completar o Pix ou a conta.</div>'
     + pr.map(function (x) { return '<div class="prest" data-prest="' + x.id + '"><input data-pnome value="' + esc(x.nome) + '" maxlength="60"><input data-ppix value="' + esc(x.pix) + '" placeholder="Pix ou conta"><button class="btn sec pq" data-psalva="' + x.id + '">Salvar</button>' + (x.status == 'pendente' ? '<span class="pill av">pendente: falta o Pix</span>' : '') + '</div>'; }).join('')
     + '<div class="prest" data-prest=""><input data-pnome placeholder="Novo: nome" maxlength="60"><input data-ppix placeholder="Pix ou conta"><button class="btn sec pq" data-psalva="novo">Incluir</button></div></div>';
@@ -1527,7 +1653,7 @@ function hFluxoForn(F) {
     else if (k == 'nota') { ds = esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + pc(x.pecas) + atr(x, 'atrasada'); mu = 'fechado por ' + esc(x.por) + ' em ' + dt(x.desde) + ' ' + esc(x.desde.slice(11, 16)) + (x.dias ? ' · há ' + dd(x.dias) : '');
       var ab = FNOTA == x.mov, nx = (F.aguardandoNota || []).filter(function (n) { return n.mov == x.mov; })[0]; bot = '<button class="btn pq" data-fnver="' + esc(x.mov) + '">' + (ab ? 'Fechar' : 'Lista e baixa') + '</button>' + bot; if (ab && nx) extra = hNotaBox(nx, F.id) + extra; }
     else { var it = FNIT[x.mov];
-      ds = 'Nota ' + esc(x.nf) + ' · ' + esc(x.loja) + (x.pedido ? ' · pedido ' + esc(x.pedido) : '') + ' · ' + pc(x.pecas) + (k == 'caminho' ? (x.semConferir ? ' <span class="pill av">entrada não conferida</span>' : ' <span class="pill">há ' + dd(x.dias) + ' sem entrada</span>') : (x.entrou != x.pecas ? ' <span class="pill av">entraram ' + x.entrou + '</span>' : ' <span class="pill ok">entrou</span>'));
+      ds = 'Nota ' + esc(x.nf) + ' · ' + esc(x.loja) + (x.pedido ? ' · pedido ' + esc(x.pedido) : '') + ' · ' + pc(x.pecas) + (k == 'caminho' ? (x.semConferir ? ' <span class="pill av">entrada não conferida</span>' : ' <span class="pill">há ' + dd(x.dias) + ' sem entrada</span>' + (x.semSistema ? ' <span class="pill av">a loja não dá entrada de nota no sistema: confira pelo XML</span>' : '')) : (x.entrou != x.pecas ? ' <span class="pill av">entraram ' + x.entrou + '</span>' : ' <span class="pill ok">entrou</span>'));
       mu = 'emitida em ' + dt(x.em) + ' · baixa por ' + esc(x.quem) + (k == 'caminho' ? ' · há ' + dd(x.dias) : ' · entrada na loja em ' + dt(x.entrada) + ' (' + dd(x.dias) + ' depois)');
       bot = '<button class="btn sec pq" data-fnit="' + esc(F.id) + '|' + esc(x.mov) + '">' + (it ? 'Fechar' : 'Itens') + '</button>' + bot;
       if (it) extra = (it === 1 ? '<div class="mu">Carregando…</div>' : '<div class="tabw"><table><tr><th>Produto</th><th>Cor</th><th>Tam.</th><th>Qtd</th></tr>' + it.map(function (y) { return '<tr><td>' + esc(y.ref + ' ' + y.descricao) + '</td><td>' + esc(y.cor) + '</td><td>' + esc(y.tamanho) + '</td><td>' + y.qtd + '</td></tr>'; }).join('') + '</table></div>') + extra; }
@@ -1590,7 +1716,7 @@ function hFornPainel(p) {
   return (p.fornecedores || []).map(function (F) {
     var r = F.resumo || {}, fx = F.fluxo || {};
     var h = '<div class="card"><h2>Estoque da ' + esc(F.nome) + '</h2>'
-      + (F.semMovimento ? '<div class="aviso er">Sem movimento há 7 dias ou mais' + (F.ultimo ? ' (último em ' + dt(F.ultimo) + ')' : '') + '. A MX está bipando?</div>' : '')
+      + (F.semMovimento ? '<div class="aviso er">Sem movimento há 7 dias ou mais' + (F.ultimo ? ' (último em ' + dt(F.ultimo) + ')' : '') + '. A ' + esc(F.nome) + ' está bipando?</div>' : '')
       + '<div class="mu">' + pl(r.pecas, 'peça', 'peças') + ' em ' + pl(r.skus, 'código', 'códigos') + ' · ' + pl(r.refs, 'referência contada', 'referências contadas') + ' · ' + pl(r.refsSem, 'com movimento e ainda sem contagem', 'com movimento e ainda sem contagem') + (F.ultimo ? ' · último movimento ' + dt(F.ultimo) : '') + '.' + (r.pecas ? ' Das ' + pl(r.pecas, 'peça', 'peças') + ', ' + (r.pecasDupla || 0) + ' vêm de contagem dupla (conferida pela bipagem).' : '') + '</div>'
       + '<div class="mu">Entradas: ' + fx.entradas7 + ' peças em 7 dias, ' + fx.entradas30 + ' em 30 · Saídas: ' + fx.saidas7 + ' em 7 dias, ' + fx.saidas30 + ' em 30 · Devoluções 30 dias: ' + fx.devolucoes30 + '.</div>'
       + '<div class="lin"><button class="btn sec" data-fver="' + esc(F.id) + '">' + (p.gestorForn ? 'Abrir a tela de bipagem' : 'Ver como a ' + esc(F.nome)) + '</button>' + (F.planilha ? '<a class="btn sec" href="' + esc(F.planilha) + '" target="_blank">Planilha</a>' : '') + '</div>'
@@ -1602,7 +1728,7 @@ function hFornPainel(p) {
     var al = '';
     if (F.negativos.length) al += '<details open><summary><span class="pill er">' + F.negativos.length + '</span> código(s) com saldo negativo</summary><div class="mu">Saiu mais do que foi contado: conte a referência de novo.</div>' + F.negativos.map(function (x) { return '<div class="mu">Ref ' + esc(x.ref) + ' ' + esc(x.descricao + ' ' + x.cor + ' ' + x.tamanho) + ': ' + x.saldo + '</div>'; }).join('') + '</details>';
     if (F.semCadastro.length) al += '<details><summary><span class="pill av">' + F.semCadastro.length + '</span> código(s) sem cadastro</summary><div class="mu">Peça bipada que o cadastro não conhece: cadastrar ou corrigir a etiqueta. Foi erro de leitura? Descarte, com o motivo (fica registrado).</div>' + F.semCadastro.map(function (x) { return '<div class="item"><div class="nm"><div class="ds">' + esc(x.codigo) + '</div><div class="mu">' + (x.saldo != null ? 'contado ' + x.saldo : 'sem contagem') + (x.entradas ? ' · entrou ' + x.entradas : '') + (x.saidas ? ' · saiu ' + x.saidas : '') + '</div></div>' + '<button class="btn sec pq" data-fdesc="' + esc(F.id) + '|' + esc(x.codigo) + '">Descartar</button>' + '</div>'; }).join('') + '</details>'; /* v2.26: descartar o código bipado por engano (painel do Raphael e gestor do fornecedor) */
-    if ((F.etiquetaTrocar || []).length) al += '<details open><summary><span class="pill er">' + F.etiquetaTrocar.length + '</span> tamanho(s) com etiqueta a trocar</summary><div class="mu">Na contagem dupla, a peça e a etiqueta não bateram nem na recontagem. O saldo ficou o contado pela peça; a MX deve trocar a etiqueta e recontar a referência.</div>' + F.etiquetaTrocar.map(function (x) { return '<div class="mu">Ref ' + esc(x.ref) + ' ' + esc(x.descricao + ' ' + x.cor + ' ' + x.tamanho) + ' · contada em ' + dt(x.contada_em) + '</div>'; }).join('') + '</details>';
+    if ((F.etiquetaTrocar || []).length) al += '<details open><summary><span class="pill er">' + F.etiquetaTrocar.length + '</span> tamanho(s) com etiqueta a trocar</summary><div class="mu">Na contagem dupla, a peça e a etiqueta não bateram nem na recontagem. O saldo ficou o contado pela peça; a ' + esc(F.nome) + ' deve trocar a etiqueta e recontar a referência.</div>' + F.etiquetaTrocar.map(function (x) { return '<div class="mu">Ref ' + esc(x.ref) + ' ' + esc(x.descricao + ' ' + x.cor + ' ' + x.tamanho) + ' · contada em ' + dt(x.contada_em) + '</div>'; }).join('') + '</details>';
     if (F.outroFornecedor.length) al += '<details><summary><span class="pill av">' + F.outroFornecedor.length + '</span> peça(s) de outro fornecedor</summary>' + F.outroFornecedor.map(function (x) { return '<div class="mu">' + esc(x.sku) + ' · ref ' + esc(x.ref) + ' ' + esc(x.descricao + ' ' + x.cor + ' ' + x.tamanho) + '</div>'; }).join('') + '</details>';
     h += al ? '<h3>Alertas</h3>' + al : '';
     h += '<details' + (DOB['mov|' + F.id] ? ' open' : '') + ' data-dob="mov|' + esc(F.id) + '"><summary>Movimentos dos últimos 30 dias (' + F.movimentos.length + ')</summary><div class="tabw"><table><tr><th>Quando</th><th>Movimento</th><th>Peças</th><th></th></tr>' + F.movimentos.map(function (m) {
@@ -1652,7 +1778,7 @@ function hReposicao(p) {
     h += '<div class="mu">Estoque das lojas da carga de ' + dt(REPO.ate) + '.</div>';
     REPO.lojas.forEach(function (L) {
       var corpo = L.linhas.length ? '<div class="tabw"><table><tr><th>Produto</th><th>Tam.</th><th>Mínimo</th><th>Estoque</th><th>A caminho</th><th>Pedido ' + esc(F.nome) + '</th><th>Nota sem entrada</th><th>Pedir</th><th>' + esc(F.nome) + ' tem</th></tr>' + L.linhas.map(function (x) {
-        return '<tr><td>' + esc(x.ref + ' ' + x.descricao + ' ' + x.cor) + '</td><td>' + esc(x.tamanho) + '</td><td>' + x.grade + '</td><td>' + x.estoque + '</td><td>' + (x.caminho || '') + '</td><td>' + (x.pendente ? x.pendente + (x.nao_tenho ? ' <span class="pill av">' + x.nao_tenho + ' não tenho agora</span>' : '') : '') + '</td><td>' + (x.nota || '') + '</td><td>' + (x.nao_entrega ? '<span class="pill er">MX não vai entregar</span> <span class="mu">' + esc(x.nao_entrega) + '</span>' : '<b>' + x.falta + '</b>') + '</td><td>' + (x.mx == null ? '<span class="mu">sem contagem</span>' : x.mx) + '</td></tr>';
+        return '<tr><td>' + esc(x.ref + ' ' + x.descricao + ' ' + x.cor) + '</td><td>' + esc(x.tamanho) + '</td><td>' + x.grade + '</td><td>' + x.estoque + '</td><td>' + (x.caminho || '') + '</td><td>' + (x.pendente ? x.pendente + (x.nao_tenho ? ' <span class="pill av">' + x.nao_tenho + ' não tenho agora</span>' : '') : '') + '</td><td>' + (x.nota || '') + '</td><td>' + (x.nao_entrega ? '<span class="pill er">' + esc(F.nome) + ' não vai entregar</span> <span class="mu">' + esc(x.nao_entrega) + '</span>' : '<b>' + x.falta + '</b>') + '</td><td>' + (x.mx == null ? '<span class="mu">sem contagem</span>' : x.mx) + '</td></tr>';
       }).join('') + '</table></div>' + '<div class="lin"><button class="btn" data-rger="' + esc(REPO.forn) + '|' + L.filial + '"' + (on ? '' : ' disabled') + '>Gerar pedido para o ' + esc(L.loja) + ' (' + L.pecas + ' peças)</button></div>' : '<div class="mu">Nada a pedir: o mínimo está coberto.</div>';
       h += dobra('repo-' + L.filial, '<b>' + esc(L.loja) + '</b> · ' + (L.pecas ? 'pedir ' + L.pecas + ' peças em ' + L.linhas_pedir + ' códigos' : 'nada a pedir') + ' <span class="mu">· ' + L.pendentes + (L.pendentes == 1 ? ' peça já pedida e pendente · ' : ' peças já pedidas e pendentes · ') + L.codigos + ' códigos com mínimo</span>', corpo);
     });
@@ -2005,6 +2131,7 @@ function carrega() {
   api('estado').then(function (o) { EST = o.estado || null; PAINEL = o.painel || null; FRANQ = o.franq || null; render(); })
     .catch(function (e) { $('titulo').textContent = 'Não carregou'; $('conteudo').innerHTML = '<div class="card"><div class="aviso er">' + esc(e.message) + '</div><button class="btn" onclick="carrega()">Tentar de novo</button></div>'; });
 }
+$('atualiza').onclick = function () { if (OCUP || SCAN) return; var b = this; b.disabled = true; b.innerHTML = '↻<span> Atualizando…</span>'; api('estado').then(function (o) { if (o.estado) EST = o.estado; if (o.painel) PAINEL = o.painel; if (o.franq) FRANQ = o.franq; render(); toast('Atualizado agora.', 'ok'); }).catch(function (e) { toast(e.message, 'er'); }).then(function () { b.disabled = false; b.innerHTML = '↻<span> Atualizar</span>'; /* v2.27: no celular o texto fica escondido também depois de atualizar */ }); }; // v2.27: a tela não se atualiza sozinha
 document.addEventListener('visibilitychange', function () { if (!document.hidden && !SCAN && !OCUP) carrega(); });
 carrega();
 </script>
