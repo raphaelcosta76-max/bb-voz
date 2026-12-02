@@ -104,7 +104,7 @@ details.dob>:not(summary){margin-left:14px}
 <script>
 var EXEC = "https://script.google.com/macros/s/AKfycbyBi659H2-n8E2D-PRBoUz319O5oGC3IAdH-cI3wCLDn0rWJZcvbWyfJneH1jRHYGK2NQ/exec";
 var TOK = (location.hash.match(/t=([^&]+)/) || [])[1] || '';
-var EST = null, PAINEL = null, FRANQ = null, FRANQ_ADM = null, ABA = null, LOJA_ADM = null, OCUP = false, SIMUL = null, NAO = null, BUSCA = null, FORN_ADM = null;
+var RESP = 0, EST = null, PAINEL = null, FRANQ = null, FRANQ_ADM = null, ABA = null, LOJA_ADM = null, OCUP = false, SIMUL = null, NAO = null, BUSCA = null, FORN_ADM = null;
 function $(i) { return document.getElementById(i); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function dt(d) { d = String(d || '').slice(0, 10); return d ? d.slice(8, 10) + '/' + d.slice(5, 7) : ''; }
@@ -117,7 +117,7 @@ function api(acao, dados) {
   var b = Object.assign({ tok: TOK, acao: acao }, dados || {}); if (LOJA_ADM) b.loja = LOJA_ADM; if (FRANQ_ADM) b.franq = FRANQ_ADM; if (FORN_ADM && !b.forn) b.forn = FORN_ADM;
   if (PAINEL && PAINEL.gestorForn && !b.quem) b.quem = lsGet('g_quem') || ''; // v2.21: quem é o gestor (fica no registro de cada ajuste)
   return fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) })
-    .then(function (r) { return r.json(); }).then(function (o) { if (!o.ok) throw new Error(o.erro || 'erro'); if (o.estado && o.estado.tarefas && o.estado.modo == 'fornecedor') { FTAR = o.estado.tarefas; if (o.estado.etapas) FETP = o.estado.etapas; } else if (o.estado && o.estado.modo == 'fornecedor' && FETP) FVELHO = true; /* v2.24: a ação mudou algo; as etapas são refeitas na próxima ida ao Início */ return o; });
+    .then(function (r) { return r.json(); }).then(function (o) { RESP++; setTimeout(function () { RESP--; }, 0); /* v2.28: o desenho que vem da resposta guarda o que a pessoa estava digitando */ if (!o.ok) throw new Error(o.erro || 'erro'); if (o.estado && o.estado.tarefas && o.estado.modo == 'fornecedor') { FTAR = o.estado.tarefas; if (o.estado.etapas) FETP = o.estado.etapas; } else if (o.estado && o.estado.modo == 'fornecedor' && FETP) FVELHO = true; /* v2.24: a ação mudou algo; as etapas são refeitas na próxima ida ao Início */ return o; });
 }
 function acao(nome, dados, msgOk) {
   if (OCUP) return Promise.resolve(); OCUP = true; document.body.style.cursor = 'progress';
@@ -566,7 +566,7 @@ function irAba(k, rot) { return ' <button class="lnk" data-abp="' + k + '" style
 // 1. Hoje: o que eu tenho que fazer, com "Levar" em primeiro, e os alertas
 function pHoje(p) {
   var h = hTarefas(p);
-  (p.alertas || []).forEach(function (a) { h += '<div class="aviso ' + (a.tipo == 'equivalencia' ? 'av' : 'er') + '">' + esc(a.detalhe) + '</div>'; });
+  (p.alertas || []).forEach(function (a) { h += '<div class="aviso ' + (a.tipo == 'equivalencia' ? 'av' : 'er') + '">' + esc(a.detalhe) + (a.tipo == 'equivalencia' ? ' <button class="btn sec pq" data-aldesc="' + esc(a.tipo) + '|' + esc(a.chave) + '">Descartar</button>' : '') + '</div>'; }); // v2.28: "Confira o cadastro" tem saída
   return h;
 }
 // 2. Levar: por loja de origem, o que está pronto e para onde vai, com os botões
@@ -622,7 +622,7 @@ function pContagens(p) { return hAbrirContagem(p) + hContagens(p) + hAcomp(p); }
 function pMx(p) {
   var h = '';
   (p.fornecedores || []).forEach(function (F) { h += (F.fluxoPed ? hFluxoForn(F) : F.etapas ? hEtapasForn(F.etapas, { nome: F.nome, forn: F.id, notas: F.aguardandoNota }) : '') + hTarefasForn(F.tarefas, { titulo: F.nome + ': outras pendências', forn: F.id }); });
-  return h + hFornPainel(p) + hReposicao(p);
+  return h + hFornPainel(p) + hColecao(p) + hReposicao(p); // v2.28: pedido de coleção com conferência
 }
 // 6. Cobrar e pagar: divergências (cobrança à Alterdata) e fretes
 function pCobrar(p) {
@@ -637,7 +637,7 @@ function pAjustes(p) {
     + '<div class="lin"><button class="btn sec" id="simular">Simular remontagem dos lotes</button><button class="btn sec" id="remontar">Remontar lotes agora</button></div>'
     + '<div class="mu" style="margin-top:6px">Remontar desfaz os lotes ainda em separação (nenhuma peça conferida) e monta de novo pela prioridade e pelo tamanho de lote atuais. Simular mostra o resultado sem mudar nada.</div></div>';
   if (SIMUL) h += hSimulacao(SIMUL, p);
-  h += hLiga(p) + hColecoes(p);
+  h += hLiga(p) + hLojasChave(p) + hColecoes(p); // v2.28
   h += '<div class="card"><h2>Parâmetros</h2>' + p.parametros.map(function (x) { return '<div class="param"><div><b>' + esc(x.chave) + '</b><div class="mu">' + esc(x.obs) + '</div></div><input data-pv="' + esc(x.chave) + '" value="' + esc(x.valor) + '"><button class="btn sec pq" data-ps="' + esc(x.chave) + '">Salvar</button></div>'; }).join('') + '</div>';
   h += hPrestadores(p);
   h += '<div class="card"><h2>Fila para os próximos lotes</h2><div class="mu">Peças por categoria de prioridade: normal sai primeiro; tamanho isolado (sem outro tamanho da cor no destino) e parado (a rede não vendeu em 90 dias) por último. "Juntar grade" conta quantas dessas peças vão fechar grade (já estão dentro das categorias).</div>' + (p.acumulando.length ? '<div class="tabw"><table><tr><th>Rota</th><th>Peças</th><th>Normal</th><th>Isolado</th><th>Parado</th><th>Juntar grade</th><th>Lote</th><th>Desde</th></tr>' + p.acumulando.map(function (a) { return '<tr><td>' + esc(a.rota) + '</td><td>' + a.pecas + '</td><td>' + (a.normal || 0) + '</td><td>' + (a.isolado || 0) + '</td><td>' + (a.parado || 0) + '</td><td>' + (a.grade || 0) + '</td><td>' + a.lote + '</td><td>' + dt(a.desde) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nada na fila.</div>') + '</div>';
@@ -684,7 +684,7 @@ $('conteudo').addEventListener('click', function (e) {
   if (!confirm('Abrir a contagem da ref ' + r + ' inteira no ' + $('acloja').selectedOptions[0].textContent + '? A loja passa a ver na aba Contar.')) return;
   acao('abrirContagem', { filial: Number(f), ref: r });
 });
-function hColecoes(p) { return ''; }
+function hColecoes(p) { return hBloq(p); } // v2.28: não transferir por exceção (90_v228 da página)
 function resCont(l) { var k = {}; l.forEach(function (c) { var e = c.status.replace(/_/g, ' '); k[e] = (k[e] || 0) + 1; }); return l.length + (l.length == 1 ? ' contagem' : ' contagens') + ' · ' + Object.keys(k).map(function (e) { return k[e] + ' ' + e; }).join(', '); }
 // v2.19 — Painel recolhível por loja: cada grupo abre numa linha por loja com os totais; tocar na linha abre os itens.
 // O que foi aberto continua aberto enquanto a página está em uso (DOB), inclusive depois de apertar um botão.
@@ -841,7 +841,7 @@ function hAcomp(p) {
     return '<div class="tabw"><table><tr><th>Loja</th>' + (f ? '<th>Dados até</th>' : '') + '<th>Última contagem</th><th>Em 7 dias</th><th>Abertas</th><th>Atrasadas</th><th>A conferir</th><th>Ajustes a lançar</th><th>Parado há</th><th>Lançados e conferidos (30 d)</th>' + (f ? '<th>Fila 1·2·3·4·5</th>' : '') + '</tr>'
       + l.map(function (x) {
         var rs = x.resumo || {};
-        return '<tr><td>' + esc(x.nome) + (x.parada ? ' <span class="pill er">carga parada</span>' : '') + '</td>' + (f ? '<td>' + (dt(x.carga_ate) || '–') + '</td>' : '') + '<td>' + ult(x) + '</td><td>' + (x.semana || (x.abertas && !x.parada ? '<span class="pill er">0</span>' : 0)) + '</td><td>' + x.abertas + '</td><td>' + (x.atrasadas ? '<span class="pill er">' + x.atrasadas + '</span>' : 0) + '</td><td>' + x.conferir + '</td><td>' + (x.aLancar ? '<span class="pill av">' + x.aLancar + '</span>' : 0) + '</td><td>' + (x.aLancar ? (x.aLancarDias > 2 ? '<span class="pill er">' + x.aLancarDias + ' dias</span>' : x.aLancarDias + (x.aLancarDias == 1 ? ' dia' : ' dias')) : '–') + '</td><td>' + x.lancados30 + '</td>'
+        return '<tr><td>' + esc(x.nome) + (x.desligada ? ' <span class="pill">desligada</span>' : '') + (x.parada ? ' <span class="pill er">carga parada</span>' : '') + '</td>' + (f ? '<td>' + (dt(x.carga_ate) || '–') + '</td>' : '') + '<td>' + ult(x) + '</td><td>' + (x.semana || (x.abertas && !x.parada ? '<span class="pill er">0</span>' : 0)) + '</td><td>' + x.abertas + '</td><td>' + (x.atrasadas ? '<span class="pill er">' + x.atrasadas + '</span>' : 0) + '</td><td>' + x.conferir + '</td><td>' + (x.aLancar ? '<span class="pill av">' + x.aLancar + '</span>' : 0) + '</td><td>' + (x.aLancar ? (x.aLancarDias > 2 ? '<span class="pill er">' + x.aLancarDias + ' dias</span>' : x.aLancarDias + (x.aLancarDias == 1 ? ' dia' : ' dias')) : '–') + '</td><td>' + x.lancados30 + '</td>'
           + (f ? '<td>' + (x.parada ? '–' : [1, 2, 3, 4, 5].map(function (k) { return rs['c' + k] || 0; }).join(' · ')) + '</td>' : '') + '</tr>';
       }).join('') + '</table></div>';
   };
@@ -856,7 +856,7 @@ function hRede(p) {
   var c = function (x, k) { return x.parada ? '–' : ((x.resumo || {})[k] || 0); };
   return '<div class="card"><h2>Lojas da rede: contagem</h2><div class="mu">Cores na fila por prioridade (1 a 5), contagens abertas e ajustes a lançar. A fila é refeita toda manhã às 6h.</div>'
     + '<div class="tabw"><table><tr><th>Loja</th><th>Dados até</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>Abertas</th><th>Atrasadas</th><th>A conferir</th><th>Ajustes</th><th>Feitas 30 d</th></tr>'
-    + r.map(function (x) { return '<tr><td>' + esc(x.nome) + (x.parada ? ' <span class="pill er">carga parada</span>' : '') + '</td><td>' + (dt(x.carga_ate) || '–') + '</td><td>' + c(x, 'c1') + '</td><td>' + c(x, 'c2') + '</td><td>' + c(x, 'c3') + '</td><td>' + c(x, 'c4') + '</td><td>' + c(x, 'c5') + '</td><td>' + x.abertas + '</td><td>' + (x.atrasadas ? '<span class="pill er">' + x.atrasadas + '</span>' : 0) + '</td><td>' + x.conferir + '</td><td>' + (x.ajustes ? '<span class="pill av">' + x.ajustes + '</span>' : 0) + '</td><td>' + x.feitas30 + '</td></tr>'; }).join('')
+    + r.map(function (x) { return '<tr><td>' + esc(x.nome) + (x.desligada ? ' <span class="pill">desligada</span>' : '') + (x.parada ? ' <span class="pill er">carga parada</span>' : '') + '</td><td>' + (dt(x.carga_ate) || '–') + '</td><td>' + c(x, 'c1') + '</td><td>' + c(x, 'c2') + '</td><td>' + c(x, 'c3') + '</td><td>' + c(x, 'c4') + '</td><td>' + c(x, 'c5') + '</td><td>' + x.abertas + '</td><td>' + (x.atrasadas ? '<span class="pill er">' + x.atrasadas + '</span>' : 0) + '</td><td>' + x.conferir + '</td><td>' + (x.ajustes ? '<span class="pill av">' + x.ajustes + '</span>' : 0) + '</td><td>' + x.feitas30 + '</td></tr>'; }).join('')
     + '</table></div><div class="mu" style="margin-top:6px">1 ' + NOME_CLASSE[1] + ' · 2 ' + NOME_CLASSE[2] + ' · 3 ' + NOME_CLASSE[3] + ' · 4 ' + NOME_CLASSE[4] + ' · 5 ' + NOME_CLASSE[5] + '.</div>'
     + '<div class="lin"><button class="btn sec" id="rodarrede">Atualizar a fila agora</button><select id="verfranq"><option value="">Ver o painel do franqueado…</option>' + r.map(function (x) { return '<option value="' + x.filial + '">' + esc(x.nome) + '</option>'; }).join('') + '</select></div></div>';
 }
@@ -1208,6 +1208,7 @@ function hFEstoque() {
         + (FSTQ.sem_saldo_inicial ? '<div class="aviso er"><b>Sem saldo inicial</b> em parte da grade: conte a referência para o saldo valer. Os números "—" ainda não têm contagem.</div>' : '<div class="mu">' + (FSTQ.contada_em ? 'Contada em ' + dt(FSTQ.contada_em) + '.' : 'Ainda sem contagem: o saldo vem da entrada da produção.') + '</div>')
         + '<div class="tabw"><table><tr><th>Cor</th>' + tams.map(function (t) { return '<th>' + esc(t) + '</th>'; }).join('') + '</tr>'
         + cores.map(function (c) { return '<tr><td>' + esc(c) + '</td>' + tams.map(function (t) { var l = cel[c + '|' + t]; return '<td>' + (!l ? '' : (l.saldo == null ? '—' : (l.saldo < 0 ? '<span class="pill er">' + l.saldo + '</span>' : '<b>' + l.saldo + '</b>'))) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>'
+        + hDispRef(FSTQ)
         + (FSTQ.historico.length ? '<h3>Movimentos dos últimos 30 dias</h3><div class="tabw"><table><tr><th>Data</th><th>Movimento</th><th>Cor · tam.</th><th>Qtd</th></tr>' + FSTQ.historico.map(function (m) {
           return '<tr><td>' + dt(m.quando) + '</td><td>' + esc(m.rotulo) + (m.nf ? ' · NF ' + esc(m.nf) : '') + (m.destino ? ' · ' + esc(m.destino) : '') + (m.estornado ? ' <span class="pill av">estornado</span>' : '') + '</td><td>' + esc(m.cor + ' ' + m.tamanho) + '</td><td>' + (m.tipo == 'contagem' ? '= ' : (m.qtd > 0 ? '+' : '')) + m.qtd + '</td></tr>'; }).join('') + '</table></div>' : '')
         + '</div>';
@@ -1404,8 +1405,8 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.fpvoltabip) { FPV.conc = false; return render(); }
   if (d.fpguarda) { var Mg = fpSep(FPV.ped); clearTimeout(FPT); return fAcao('parte', { mov: Mg.id, q: fm(Mg.id).q }).then(function (o) { if (o) { FPV.ped = null; render(); } }); }
   if (d.fpcancel) {
-    var Mc2 = fpSep(FPV.ped), pc = FPV.ped; if (!confirm('Cancelar a separação do pedido ' + pc + '? O que foi bipado é descartado; nada sai do estoque e o pedido continua como estava.')) return;
-    clearTimeout(FPT); return fAcao('cancelar', { mov: Mc2.id }).then(function (o) { if (o) { fpLimpa(pc, Mc2.id); render(); } });
+    var Mc2 = fpSep(FPV.ped), pc = FPV.ped, nb = fTot(fm(Mc2.id)); if (!confirm('Cancelar a separação do pedido ' + pc + '?' + (nb ? ' Isto apaga ' + nb + (nb == 1 ? ' peça bipada' : ' peças bipadas') + ' (fica uma cópia com o gestor).' : '') + ' Nada sai do estoque e o pedido continua como estava.')) return;
+    clearTimeout(FPT); return fAcao('cancelar', { mov: Mc2.id, q: fm(Mc2.id).q }).then(function (o) { if (o) { fpLimpa(pc, Mc2.id); render(); } });
   }
   if (d.fpfecha) {
     var pz = FPV.ped, Mz = fpSep(pz), Lz = fpLinhas(pz), xz = fm(Mz.id), mz = fpMarcasPayload(Lz, xz); if (!mz) return;
@@ -1509,6 +1510,7 @@ function hFichaForn(F) {
     + '<div class="tabw"><table class="gtab"><tr><th>Cor</th>' + tams.map(function (t) { return '<th>' + esc(t) + '</th>'; }).join('') + '<th>Total</th></tr>'
     + cores.map(function (c) { return '<tr><td>' + esc(c) + '</td>' + tams.map(function (t) { var l = cel[c + '|' + t]; return '<td>' + (l ? num(l.saldo) : '') + '</td>'; }).join('') + '<td>' + num(tc[c] === undefined ? null : tc[c]) + '</td></tr>'; }).join('')
     + (cores.length > 1 ? '<tr><th>Total</th>' + tams.map(function (t) { return '<th>' + (tt[t] === undefined ? '—' : tt[t]) + '</th>'; }).join('') + '<th>' + S.total + '</th></tr>' : '') + '</table></div>'
+    + hDispRef(S)
     + '<div class="mu" style="margin-top:6px"><b>Total da referência: ' + S.total + (S.total == 1 ? ' peça' : ' peças') + '.</b> Desde a contagem: entradas ' + en + ' · saídas ' + sa + ' · devoluções ' + dv + '. Saldo do estoque da ' + esc(F.nome) + ', não das lojas.</div>'
     + (fotos.length ? '<div class="mu">' + fotos.map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank">ver a foto' + (x.cor ? ' (' + esc(x.cor) + ')' : '') + '</a>'; }).join(' · ') + '</div>' : '')
     + (S.historico.length ? '<details><summary>Movimentos dos últimos 30 dias (' + S.historico.length + ')</summary><div class="tabw"><table><tr><th>Data</th><th>Movimento</th><th>Cor · tam.</th><th>Qtd</th></tr>' + S.historico.map(function (m) {
@@ -1581,11 +1583,11 @@ function hEtapasForn(E, o) {
     if (k == 'separar') return item(x.loja + ' pedido ' + x.pedido + ' ' + x.nome, esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + pc(x.pecas) + (x.parado ? ' <span class="pill er">parado há ' + x.dias + ' dias</span>' : ''),
       esc(x.nome ? x.nome + ' · ' : '') + 'entrou em ' + dt(x.criado_em) + (x.saiu ? ' · já saíram ' + x.saiu + ' de ' + x.qtd + (x.ultima_nf ? ' · última nota ' + esc(x.ultima_nf) + ' em ' + dt(x.ultima_nf_em) : '') : '') + (x.nao_tenho ? ' · ' + x.nao_tenho + ' linha(s) "não tenho"' : ''), bVer(x.pedido, 'Separar'));
     if (k == 'separando') return item(x.loja + ' pedido ' + x.pedido + ' ' + x.por, esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + x.bipadas + ' de ' + pc(x.pecas) + ' bipada' + (x.bipadas == 1 ? '' : 's') + (x.dias >= 1 ? ' <span class="pill er">aberta há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') + '</span>' : ''),
-      'bipando: ' + esc(x.por) + ' · desde ' + dt(x.desde) + ' ' + esc(String(x.desde).slice(11, 16)), bVer(x.pedido, 'Continuar'));
+      'bipando: ' + esc(x.por) + ' · desde ' + dt(x.desde) + ' ' + esc(String(x.desde).slice(11, 16)), (o.forn ? bSepCanc(o.forn, x.mov, x.pedido, x.bipadas) : '') + bVer(x.pedido, 'Continuar'));
     if (k == 'nota') { var ab = FNOTA == x.mov;
       return item(x.loja + ' pedido ' + x.pedido + ' ' + x.fechado_por, esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + pc(x.pecas) + (x.fora ? ' <span class="pill er">atrasada</span>' : ''),
         'separado por ' + esc(x.aberto_por) + ' · fechado por ' + esc(x.fechado_por) + ' em ' + dt(x.fechado_em) + ' ' + esc(String(x.fechado_em).slice(11, 16)) + (x.dias ? ' · há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') : ''),
-        o.forn ? '<button class="btn pq" data-fnver="' + esc(x.mov) + '">' + (ab ? 'Fechar' : 'Lista e baixa') + '</button>' : '<button class="btn pq" data-ftsep="' + esc(x.pedido) + '">Abrir</button>', o.forn && ab ? hNotaBox(x, o.forn) : ''); }
+        o.forn ? '<button class="btn pq" data-fnver="' + esc(x.mov) + '">' + (ab ? 'Fechar' : 'Lista e baixa') + '</button>' + bSepCanc(o.forn, x.mov, x.pedido, x.pecas) : '<button class="btn pq" data-ftsep="' + esc(x.pedido) + '">Abrir</button>', o.forn && ab ? hNotaBox(x, o.forn) : ''); }
     var adm = o.forn && PAINEL && !PAINEL.gestorForn, it = adm && FNIT[x.mov]; // v2.25: itens da nota no painel do Raphael
     return item('nota ' + x.nf + ' ' + x.loja + ' pedido ' + x.pedido, 'Nota ' + esc(x.nf) + ' · ' + esc(x.loja) + (x.pedido ? ' · pedido ' + esc(x.pedido) : '') + ' · ' + pc(x.pecas), dt(x.em) + ' ' + esc(x.em.slice(11, 16)) + ' · baixa por ' + esc(x.quem),
       o.forn ? (adm ? '<button class="btn sec pq" data-fnit="' + esc(o.forn) + '|' + esc(x.mov) + '">' + (it ? 'Fechar' : 'Itens') + '</button>' : '') + bVer(x.pedido) : '',
@@ -1639,6 +1641,7 @@ function hFluxoForn(F) {
   var k = FLX.ab, ei = E.map(function (e) { return e.k; }).indexOf(k), lst = daLoja(I[k]), q = FLX.q.toLowerCase(), P = X.prazos;
   h += '<h3>' + (ei + 1) + '. ' + esc(E[ei].rotulo) + '</h3><div class="mu">' + ({ novo: 'Pedido incluído e nada saiu ainda. Atrasado: ' + P.pedido + ' dias sem nota (PRAZO_PEDIDO_FORN).', resto: 'Já saiu parte em nota; o resto continua pendente para a próxima. Atrasado: ' + P.pedido + ' dias desde a última nota.', separando: 'Alguém da ' + esc(F.nome) + ' está bipando. Atrasado: aberta há 1 dia ou mais.', nota: 'Separado e fechado, esperando o gestor emitir a nota e dar a baixa. Atrasado: mais de ' + P.nota + ' dia (PRAZO_NOTA_FORN).', caminho: 'Nota emitida no app e ainda sem entrada na loja no sistema, com há quantos dias foi emitida.', entrou: 'Notas dos últimos 90 dias com entrada lançada na loja. A conferência é pela nota inteira, não linha a linha.' })[k] + '</div>';
   if (k == 'caminho' && !X.conferiu && lst.length) h += '<div class="aviso av">Não consegui ler as entradas no banco agora: as notas ficam aqui com "entrada não conferida".</div>';
+  if ((k == 'caminho' || k == 'entrou') && X.chegou && !X.chegou.ok && lst.length) h += '<div class="aviso av">O XML chegou? Ainda não dá para dizer: a lista de notas recebidas não está no banco. Nenhuma nota foi marcada.</div>'; // v2.28
   if (k == 'caminho' || k == 'entrou') h += '<div class="etpf"><input data-flxq="1" placeholder="Buscar por loja, pedido ou número da nota" value="' + esc(FLX.q) + '" style="flex:1 1 200px;margin:0">' + (lst.length ? '<button class="btn sec pq" data-flxbx="' + esc(F.id) + '">Baixar planilha das notas</button>' : '') + '</div>';
   if (!lst.length) h += '<div class="vazio">' + ({ novo: 'Nenhum pedido novo.', resto: 'Nenhum resto a separar.', separando: 'Ninguém está separando agora.', nota: 'Nenhuma nota a emitir.', caminho: 'Nenhuma nota a caminho: todas já deram entrada.', entrou: 'Nenhuma entrada nos últimos 90 dias.' })[k] + '</div>';
   var tl = function (ped) { var p = X.pedidos[ped]; if (!p || FLX.ped != ped) return ''; return '<div class="flxtl">' + p.eventos.map(function (ev) { return '<div><span class="mu">' + dt(ev.em) + (String(ev.em).length > 10 ? ' ' + esc(String(ev.em).slice(11, 16)) : '') + '</span> ' + esc(ev.o) + '</div>'; }).join('')
@@ -1649,11 +1652,11 @@ function hFluxoForn(F) {
     var ds, mu, bot = bTl(x.pedido), extra = tl(x.pedido), busca = (x.loja + ' pedido ' + x.pedido + ' ' + (x.nf ? 'nota ' + x.nf : '') + ' ' + (x.nome || '')).toLowerCase();
     if (k == 'novo' || k == 'resto') { ds = esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + pc(x.pecas) + atr(x, 'parado há ' + dd(x.dias));
       mu = (x.nome ? esc(x.nome) + ' · ' : '') + 'incluído em ' + dt(x.criado_em) + (k == 'resto' ? ' · já saíram ' + x.saiu + ' de ' + x.qtd + ' · última nota em ' + dt(x.desde) : ' · há ' + dd(x.dias)) + (x.naoTenho ? ' · ' + x.naoTenho + ' "não tenho agora"' : ''); }
-    else if (k == 'separando') { ds = esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + x.bipadas + ' de ' + pc(x.pecas) + (x.bipadas == 1 ? ' bipada' : ' bipadas') + atr(x, 'aberta há ' + dd(x.dias)); mu = 'bipando: ' + esc(x.por) + ' · desde ' + dt(x.desde) + ' ' + esc(x.desde.slice(11, 16)); }
+    else if (k == 'separando') { ds = esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + x.bipadas + ' de ' + pc(x.pecas) + (x.bipadas == 1 ? ' bipada' : ' bipadas') + atr(x, 'aberta há ' + dd(x.dias)); mu = 'bipando: ' + esc(x.por) + ' · desde ' + dt(x.desde) + ' ' + esc(x.desde.slice(11, 16)); bot = bSepCanc(F.id, x.mov, x.pedido, x.bipadas) + bot; }
     else if (k == 'nota') { ds = esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + pc(x.pecas) + atr(x, 'atrasada'); mu = 'fechado por ' + esc(x.por) + ' em ' + dt(x.desde) + ' ' + esc(x.desde.slice(11, 16)) + (x.dias ? ' · há ' + dd(x.dias) : '');
-      var ab = FNOTA == x.mov, nx = (F.aguardandoNota || []).filter(function (n) { return n.mov == x.mov; })[0]; bot = '<button class="btn pq" data-fnver="' + esc(x.mov) + '">' + (ab ? 'Fechar' : 'Lista e baixa') + '</button>' + bot; if (ab && nx) extra = hNotaBox(nx, F.id) + extra; }
+      var ab = FNOTA == x.mov, nx = (F.aguardandoNota || []).filter(function (n) { return n.mov == x.mov; })[0]; bot = '<button class="btn pq" data-fnver="' + esc(x.mov) + '">' + (ab ? 'Fechar' : 'Lista e baixa') + '</button>' + bSepCanc(F.id, x.mov, x.pedido, x.pecas) + bot; if (ab && nx) extra = hNotaBox(nx, F.id) + extra; }
     else { var it = FNIT[x.mov];
-      ds = 'Nota ' + esc(x.nf) + ' · ' + esc(x.loja) + (x.pedido ? ' · pedido ' + esc(x.pedido) : '') + ' · ' + pc(x.pecas) + (k == 'caminho' ? (x.semConferir ? ' <span class="pill av">entrada não conferida</span>' : ' <span class="pill">há ' + dd(x.dias) + ' sem entrada</span>' + (x.semSistema ? ' <span class="pill av">a loja não dá entrada de nota no sistema: confira pelo XML</span>' : '')) : (x.entrou != x.pecas ? ' <span class="pill av">entraram ' + x.entrou + '</span>' : ' <span class="pill ok">entrou</span>'));
+      ds = 'Nota ' + esc(x.nf) + ' · ' + esc(x.loja) + (x.pedido ? ' · pedido ' + esc(x.pedido) : '') + ' · ' + pc(x.pecas) + (k == 'caminho' ? (x.semConferir ? ' <span class="pill av">entrada não conferida</span>' : ' <span class="pill">há ' + dd(x.dias) + ' sem entrada</span>' + (x.semSistema ? ' <span class="pill av">a loja não dá entrada de nota no sistema: confira pelo XML</span>' : '')) : (x.entrou != x.pecas ? ' <span class="pill av">entraram ' + x.entrou + '</span>' : ' <span class="pill ok">entrou</span>')) + pillXml(x.xml);
       mu = 'emitida em ' + dt(x.em) + ' · baixa por ' + esc(x.quem) + (k == 'caminho' ? ' · há ' + dd(x.dias) : ' · entrada na loja em ' + dt(x.entrada) + ' (' + dd(x.dias) + ' depois)');
       bot = '<button class="btn sec pq" data-fnit="' + esc(F.id) + '|' + esc(x.mov) + '">' + (it ? 'Fechar' : 'Itens') + '</button>' + bot;
       if (it) extra = (it === 1 ? '<div class="mu">Carregando…</div>' : '<div class="tabw"><table><tr><th>Produto</th><th>Cor</th><th>Tam.</th><th>Qtd</th></tr>' + it.map(function (y) { return '<tr><td>' + esc(y.ref + ' ' + y.descricao) + '</td><td>' + esc(y.cor) + '</td><td>' + esc(y.tamanho) + '</td><td>' + y.qtd + '</td></tr>'; }).join('') + '</table></div>') + extra; }
@@ -1685,6 +1688,7 @@ function hTarefasForn(blocos, o) {
         + (o.forn ? '<button class="btn pq" data-fnver="' + esc(x.mov) + '">' + (ab ? 'Fechar' : 'Lista e baixa') + '</button>' : '<button class="btn pq" data-ftsep="' + esc(x.pedido) + '">Abrir</button>') + '</div>'
         + (o.forn && ab && lst ? hNotaBox(lst, o.forn) : '');
     }
+    if (x.sepCanc) return '<div class="item"><div class="nm"><div class="ds">' + esc(x.titulo) + '</div><div class="mu">' + esc(x.sub) + '</div></div>' + (o.forn ? '<div class="lin" style="margin:0;flex:0 0 auto"><button class="btn pq" data-sepdesf="' + esc(o.forn) + '|' + esc(x.sepCanc) + '|' + esc(x.pedido) + '">Desfazer</button><button class="btn sec pq" data-sepcie="' + esc(o.forn) + '|' + esc(x.sepCanc) + '">Ciente</button></div>' : '') + '</div>'; // v2.28 (item 16)
     var bot = o.forn && x.pedido ? '<button class="btn sec pq" data-ftver="' + esc(o.forn) + '|' + esc(x.pedido) + '">Ver o pedido</button>' : (!o.forn && x.aba ? '<button class="btn sec pq" data-ftir="' + esc(x.aba) + '">Abrir</button>' : '');
     return '<div class="item"><div class="nm"><div class="ds">' + esc(x.titulo) + '</div><div class="mu">' + esc(x.sub) + '</div></div>' + bot + '</div>';
   };
@@ -1729,7 +1733,7 @@ function hFornPainel(p) {
     if (F.negativos.length) al += '<details open><summary><span class="pill er">' + F.negativos.length + '</span> código(s) com saldo negativo</summary><div class="mu">Saiu mais do que foi contado: conte a referência de novo.</div>' + F.negativos.map(function (x) { return '<div class="mu">Ref ' + esc(x.ref) + ' ' + esc(x.descricao + ' ' + x.cor + ' ' + x.tamanho) + ': ' + x.saldo + '</div>'; }).join('') + '</details>';
     if (F.semCadastro.length) al += '<details><summary><span class="pill av">' + F.semCadastro.length + '</span> código(s) sem cadastro</summary><div class="mu">Peça bipada que o cadastro não conhece: cadastrar ou corrigir a etiqueta. Foi erro de leitura? Descarte, com o motivo (fica registrado).</div>' + F.semCadastro.map(function (x) { return '<div class="item"><div class="nm"><div class="ds">' + esc(x.codigo) + '</div><div class="mu">' + (x.saldo != null ? 'contado ' + x.saldo : 'sem contagem') + (x.entradas ? ' · entrou ' + x.entradas : '') + (x.saidas ? ' · saiu ' + x.saidas : '') + '</div></div>' + '<button class="btn sec pq" data-fdesc="' + esc(F.id) + '|' + esc(x.codigo) + '">Descartar</button>' + '</div>'; }).join('') + '</details>'; /* v2.26: descartar o código bipado por engano (painel do Raphael e gestor do fornecedor) */
     if ((F.etiquetaTrocar || []).length) al += '<details open><summary><span class="pill er">' + F.etiquetaTrocar.length + '</span> tamanho(s) com etiqueta a trocar</summary><div class="mu">Na contagem dupla, a peça e a etiqueta não bateram nem na recontagem. O saldo ficou o contado pela peça; a ' + esc(F.nome) + ' deve trocar a etiqueta e recontar a referência.</div>' + F.etiquetaTrocar.map(function (x) { return '<div class="mu">Ref ' + esc(x.ref) + ' ' + esc(x.descricao + ' ' + x.cor + ' ' + x.tamanho) + ' · contada em ' + dt(x.contada_em) + '</div>'; }).join('') + '</details>';
-    if (F.outroFornecedor.length) al += '<details><summary><span class="pill av">' + F.outroFornecedor.length + '</span> peça(s) de outro fornecedor</summary>' + F.outroFornecedor.map(function (x) { return '<div class="mu">' + esc(x.sku) + ' · ref ' + esc(x.ref) + ' ' + esc(x.descricao + ' ' + x.cor + ' ' + x.tamanho) + '</div>'; }).join('') + '</details>';
+    if (F.outroFornecedor.length) al += '<details><summary><span class="pill av">' + F.outroFornecedor.length + '</span> peça(s) de outro fornecedor</summary>' + F.outroFornecedor.map(function (x) { return '<div class="item"><div class="nm"><div class="ds">' + esc(x.sku) + '</div><div class="mu">ref ' + esc(x.ref) + ' ' + esc(x.descricao + ' ' + x.cor + ' ' + x.tamanho) + '</div></div>' + (p.gestorForn ? '' : '<button class="btn sec pq" data-fdescout="' + esc(F.id) + '|' + esc(x.sku) + '">Descartar</button>') + '</div>'; }).join('') + '</details>'; /* v2.28: descartar só no painel do Raphael (decisão de 02/12) */
     h += al ? '<h3>Alertas</h3>' + al : '';
     h += '<details' + (DOB['mov|' + F.id] ? ' open' : '') + ' data-dob="mov|' + esc(F.id) + '"><summary>Movimentos dos últimos 30 dias (' + F.movimentos.length + ')</summary><div class="tabw"><table><tr><th>Quando</th><th>Movimento</th><th>Peças</th><th></th></tr>' + F.movimentos.map(function (m) {
       return '<tr><td>' + dt(m.concluido_em) + '</td><td>' + esc(m.rotulo) + (m.pedido ? ' · pedido ' + esc(m.pedido) : '') + (m.ref ? ' ref ' + esc(m.ref) : '') + (m.modo ? ' <span class="pill">' + (m.modo == 'dupla' ? 'dupla' : 'rápida') + '</span>' : '') + (m.difEtiqueta ? ' <span class="pill er">' + m.difEtiqueta + ' etiqueta(s) a trocar</span>' : '') + (m.etiOutras ? ' <span class="pill av">' + m.etiOutras + ' etiqueta(s) de outro produto</span>' : '') + (m.nf ? ' · NF ' + esc(m.nf) : '') + (m.destino_nome ? ' · ' + esc(m.destino_nome) : '') + '<div class="mu">' + esc(m.quem) + '</div>' + (m.situacao == 'estornado' ? '<div class="mu">' + esc(m.obs) + '</div>' : '') + '</td><td>' + m.pecas + '</td><td>'
@@ -1742,7 +1746,9 @@ function hFornPainel(p) {
 // ---------- v2.25: Liga e desliga · Mínimo de reposição por loja · Reposição da MX pelo mínimo ----------
 var LIGA = [['GATILHO_ATIVO', 'Pedir o que está zerado e tem doador', 'Todo código zerado numa loja vira transferência quando outra loja pode ceder.'],
   ['GRADE_ATIVO', 'Juntar grade entre as lojas', 'Leva o tamanho que falta para a loja que mais vende a cor.'],
-  ['REPOSICAO_GRADE', 'Reposição da MX pelo mínimo', 'Libera o botão "Gerar pedido" na reposição da MX. Nada vai para a MX sem você apertar.']];
+  ['REPOSICAO_GRADE', 'Reposição da MX pelo mínimo', 'Libera o botão "Gerar pedido" na reposição da MX. Nada vai para a MX sem você apertar.'],
+  ['PEDIDO_COLECAO', 'Pedido de coleção da MX', 'Libera "Gerar os pedidos" na tela de conferência do pedido de coleção (aba MX). Nada vai para a MX sem você apertar.'],
+  ['NOTAS_CHEGOU', 'Notas da MX: o XML chegou?', 'Marca em cada nota emitida no app se o XML chegou, pela lista de notas recebidas no banco. Sem a lista no banco, não marca nada.']];
 function paramV(p, k) { var x = (p.parametros || []).filter(function (y) { return y.chave == k; })[0]; return x ? String(x.valor) : ''; }
 function hLiga(p) {
   return '<div class="card"><h2>Liga e desliga</h2>' + LIGA.map(function (l, i) {
@@ -1864,13 +1870,14 @@ function hFPDetalhe(F) {
     if (l.situacao == 'atendido') return '<span class="pill ok">atendido</span>';
     return (l.situacao == 'parcial' ? '<span class="pill av">parcial</span> ' : '') + (l.marca ? '<span class="pill ' + (l.marca == 'nao_entrega' ? 'er' : 'av') + '">' + esc(l.marca_rotulo) + '</span>' + (l.motivo ? '<div class="mu">' + esc(l.motivo) + '</div>' : '') : (l.situacao == 'aberto' ? '<span class="pill">aberto</span>' : ''));
   };
-  var h = '<h3 style="margin-top:0">Pedido ' + esc(p.pedido) + ' · ' + esc(p.loja) + '</h3><div class="mu">' + (p.nome ? esc(p.nome) + ' · ' : '') + 'incluído em ' + dt(p.criado_em) + ' (' + (p.origem == 'arquivo' ? 'arquivo' : 'digitado') + ') · saíram ' + p.separado + ' de ' + p.qtd + ' peças' + (p.cancelado ? ' · ' + p.cancelado + ' cancelada(s)' : '') + (p.ultima_nf ? ' · última nota ' + esc(p.ultima_nf) + ' em ' + dt(p.ultima_nf_em) : '') + '</div>'
+  var h = '<h3 style="margin-top:0">Pedido ' + esc(p.pedido) + ' · ' + esc(p.loja) + '</h3><div class="mu">' + (p.nome ? esc(p.nome) + ' · ' : '') + 'incluído em ' + dt(p.criado_em) + ' (' + ({ arquivo: 'arquivo', colecao: 'coleção', minimo: 'mínimo' }[p.origem] || 'digitado') + ') · saíram ' + p.separado + ' de ' + p.qtd + ' peças' + (p.cancelado ? ' · ' + p.cancelado + ' cancelada(s)' : '') + (p.ultima_nf ? ' · última nota ' + esc(p.ultima_nf) + ' em ' + dt(p.ultima_nf_em) : '') + '</div>'
     + '<div class="tabw"><table><tr><th>Produto</th><th>Pedido</th><th>Saiu</th><th>Falta</th><th>Situação</th><th></th></tr>' + D.linhas.map(function (l) {
       var k = fNorm(l.sku), canc = l.situacao == 'cancelado';
       return '<tr><td>ref ' + esc(l.ref) + ' ' + esc(l.descricao) + '<div class="mu">' + esc(l.cor) + ' · ' + esc(l.tamanho) + '</div></td><td>' + (canc ? l.qtd : '<input data-fpaq="' + k + '" value="' + l.qtd + '" inputmode="numeric" style="width:64px;min-height:36px;padding:4px 6px">') + '</td><td>' + l.separado + '</td><td>' + l.pendente + '</td><td>' + sit(l) + '</td><td>'
         + (canc ? '' : '<button class="btn sec pq" data-fpas="' + esc(l.sku) + '">Salvar</button>' + (l.pendente ? ' <button class="btn sec pq" data-fpcl="' + esc(F.id) + '|' + esc(p.pedido) + '|' + esc(l.sku) + '|' + esc(l.marca == 'nao_entrega' ? l.motivo : '') + '">Cancelar</button>' : '')) + '</td></tr>';
     }).join('') + '</table></div>'
-    + '<div class="lin">' + (p.pendente ? '<button class="btn sec" data-fpadd="1">Acrescentar itens</button><button class="btn sec" data-fpcall="1">Cancelar o que falta</button>' : '') + '<button class="btn sec" data-fpdx="1" style="flex:0 0 auto">Fechar</button></div>';
+    + '<div class="lin">' + (p.pendente ? '<button class="btn sec" data-fpadd="1">Acrescentar itens</button><button class="btn sec" data-fpcall="1">Cancelar o que falta</button>' : '') + '<button class="btn sec" data-fpdx="1" style="flex:0 0 auto">Fechar</button></div>'
+    + (p.pendente ? hSemBipar(F, p) : ''); // v2.28 (item 15)
   if (FPDIG && FPDIG.forn == F.id && FPDIG.pedido == p.pedido) h += hFPDigita(F);
   return caixa(h);
 }
@@ -2124,6 +2131,173 @@ $('conteudo').addEventListener('change', function (e) {
 $('conteudo').addEventListener('keydown', function (e) {
   if (!PAINEL || LOJA_ADM || FORN_ADM || e.key != 'Enter') return; var t = e.target;
   if (t.dataset.fpdref) { e.preventDefault(); var bt = document.querySelector('[data-fpdgrade]'); bt && bt.click(); }
+});
+
+// ---------- v2.28 ----------
+// Travamento da tela da MX (item 9): quando a resposta do servidor redesenha a tela, o que a pessoa estava digitando
+// (e o campo onde estava o cursor) volta para o lugar. Só no desenho que vem de uma resposta que a pessoa não pediu
+// agora (gravação automática, consulta em segundo plano); depois de apertar um botão, a tela vem limpa como antes.
+function campoChave(el) {
+  var k = el.tagName + '|' + (el.type || '') + '|' + (el.name || '') + '|' + (el.id || '');
+  for (var i = 0; i < el.attributes.length; i++) { var a = el.attributes[i]; if (a.name.indexOf('data-') == 0) k += '|' + a.name + '=' + a.value; }
+  return k;
+}
+function campoPadrao(el) {
+  if (el.type == 'checkbox' || el.type == 'radio') return String(el.defaultChecked);
+  if (el.tagName == 'SELECT') { var o = [].filter.call(el.options, function (x) { return x.defaultSelected; })[0] || el.options[0]; return o ? o.value : ''; }
+  return el.defaultValue;
+}
+function campoValor(el) { return el.type == 'checkbox' || el.type == 'radio' ? String(el.checked) : el.value; }
+function camposGuarda() {
+  var c = $('conteudo'), vis = {}, out = { v: [], foco: null }; if (!c) return out;
+  [].forEach.call(c.querySelectorAll('input,select,textarea'), function (el) {
+    if (el.type == 'file' || el.type == 'hidden') return;
+    var k = campoChave(el), n = vis[k] = (vis[k] || 0) + 1, pd = campoPadrao(el), v = campoValor(el);
+    if (v !== pd) out.v.push({ k: k, n: n, pd: pd, v: v });
+    if (document.activeElement === el) { out.foco = { k: k, n: n }; try { out.foco.s = el.selectionStart; out.foco.e = el.selectionEnd; } catch (e) { } }
+  });
+  return out;
+}
+function camposVolta(g) {
+  if (!g || (!g.v.length && !g.foco)) return;
+  var c = $('conteudo'), vis = {}, mapa = {}; if (!c) return;
+  [].forEach.call(c.querySelectorAll('input,select,textarea'), function (el) { if (el.type == 'file' || el.type == 'hidden') return; var k = campoChave(el), n = vis[k] = (vis[k] || 0) + 1; mapa[k + '#' + n] = el; });
+  g.v.forEach(function (x) {
+    var el = mapa[x.k + '#' + x.n]; if (!el || campoPadrao(el) !== x.pd) return; // o campo mudou de sentido: não força
+    if (el.type == 'checkbox' || el.type == 'radio') el.checked = x.v == 'true'; else el.value = x.v;
+  });
+  if (g.foco) { var f = mapa[g.foco.k + '#' + g.foco.n]; if (f) { try { f.focus({ preventScroll: true }); if (g.foco.s != null) f.setSelectionRange(g.foco.s, g.foco.e); } catch (e) { } } }
+}
+var render0 = render;
+render = function () {
+  if (!(RESP > 0) || OCUP) return render0.apply(this, arguments);
+  var g = camposGuarda(), r = render0.apply(this, arguments); camposVolta(g); return r;
+};
+
+// 1. Lojas ligadas e desligadas (Ajustes)
+function hLojasChave(p) {
+  var l = p.lojasChave || []; if (!l.length) return '';
+  var lin = function (x) { return '<div class="param"><div><b>' + esc(x.nome) + '</b> <span class="pill ' + (x.ligada ? 'ok' : 'er') + '">' + (x.ligada ? 'Ligada' : 'Desligada') + '</span></div><span></span><button class="btn ' + (x.ligada ? 'sec ' : '') + 'pq" data-lojaliga="' + x.filial + '|' + (x.ligada ? 'nao' : 'sim') + '">' + (x.ligada ? 'Desligar' : 'Ligar') + '</button></div>'; };
+  var pr = l.filter(function (x) { return x.propria; }), fq = l.filter(function (x) { return !x.propria; });
+  return '<div class="card" id="lojaschave"><h2>Lojas ligadas e desligadas</h2><div class="mu">Desligada: a loja não recebe contagem nem transferência nova. O que já estava em andamento continua aparecendo e o histórico fica. Pedido para a MX vale para qualquer loja, ligada ou não, e as notas da MX para ela continuam no painel. Franquia nova entra desligada.</div>'
+    + '<h3>Lojas próprias</h3>' + pr.map(lin).join('') + (fq.length ? '<h3>Lojas de franqueados</h3>' + fq.map(lin).join('') : '') + '</div>';
+}
+// 2. Não transferir por exceção (Ajustes)
+function hBloq(p) {
+  var b = p.bloq || { texto: '', refs: [], cols: [] }, txt = String(b.texto || '').split(/;\s*/).filter(String).map(function (x) { return /^col:/.test(x) ? 'coleção: ' + x.slice(4) : x; }).join('\n');
+  var h = '<div class="card" id="bloq"><h2>Não transferir (exceções)</h2><div class="mu">Tudo pode ser transferido, menos o que estiver aqui. Uma linha para cada: a referência (só o número) ou <b>coleção: nome da coleção</b>. Vale para os pedidos novos entre as lojas e para juntar grade; o que já estava pedido antes segue o caminho.</div>'
+    + '<textarea data-bloqtxt="1" rows="4" style="width:100%;margin-top:8px;font:inherit;padding:8px;border:1px solid var(--li);border-radius:8px" placeholder="16084&#10;coleção: Vitória Régia">' + esc(txt) + '</textarea>'
+    + '<div class="lin"><button class="btn pq" data-bloqsalva="1">Salvar</button></div>';
+  if (b.refs && b.refs.length) h += '<div class="mu" style="margin-top:6px"><b>Referências bloqueadas:</b> ' + b.refs.map(esc).join(', ') + '.</div>';
+  (b.cols || []).forEach(function (c) {
+    h += '<div class="mu"><b>Coleção ' + esc(c.col) + ':</b> ' + (c.refs == null ? '<span class="pill er">não dá para bloquear pelo nome</span> o cadastro do banco não tem a coluna de coleção. Enquanto isso, digite as referências dela.' : (c.refs ? pl(c.refs, 'referência bloqueada', 'referências bloqueadas') + '.' : '<span class="pill av">nenhuma referência com esse nome</span> confira a grafia.')) + '</div>';
+  });
+  return h + '</div>';
+}
+// 10. Estoque disponível na ficha da referência (painel, gestor e quem bipa)
+function hDispRef(S) {
+  if (!S || S.a_faturar == null) return '';
+  if (!S.a_faturar) return '<div class="mu" style="margin-top:6px"><b>A faturar: 0.</b> Disponível = estoque (' + S.total + ').</div>';
+  var cel = (S.linhas || []).filter(function (l) { return l.a_faturar; });
+  return '<div class="mu" style="margin-top:6px"><b>A faturar: ' + S.a_faturar + '</b> (pedido e ainda sem nota) · <b>Disponível: ' + S.disponivel + '</b> (estoque menos o que falta faturar).</div>'
+    + '<details><summary>Ver por cor e tamanho</summary><div class="tabw"><table><tr><th>Cor</th><th>Tam.</th><th>Estoque</th><th>A faturar</th><th>Disponível</th></tr>' + cel.map(function (l) { return '<tr><td>' + esc(l.cor) + '</td><td>' + esc(l.tamanho) + '</td><td>' + (l.saldo == null ? '—' : l.saldo) + '</td><td>' + l.a_faturar + '</td><td>' + (l.disponivel == null ? '—' : (l.disponivel < 0 ? '<span class="pill er">' + l.disponivel + '</span>' : l.disponivel)) + '</td></tr>'; }).join('') + '</table></div></details>';
+}
+// 6. Marca do XML na nota
+function pillXml(v) {
+  if (!v) return '';
+  var m = { chegou: ['ok', 'XML chegou'], sem_xml: ['av', 'chegou sem XML'], cancelada: ['', 'nota cancelada'], nao_chegou: ['er', 'XML não chegou'], aguarda: ['', 'XML ainda não conferido'] }[v];
+  return m ? ' <span class="pill ' + m[0] + '">' + m[1] + '</span>' : '';
+}
+// 12. Cancelar separação (gestor e painel), com cópia do bipado
+function bSepCanc(forn, mov, pedido, n) { return '<button class="btn sec pq" data-sepcanc="' + esc(forn) + '|' + esc(mov) + '|' + esc(pedido) + '|' + (Number(n) || 0) + '">Cancelar separação</button>'; }
+// 15. Baixa pela nota sem bipar (detalhe do pedido)
+function hSemBipar(F, p) {
+  return '<details style="margin-top:8px"><summary>Dar baixa pela nota sem bipar</summary><div class="mu">Para quando as peças saíram e a separação não foi bipada (ou foi cancelada). Baixa tudo o que falta do pedido (' + pl(p.pendente, 'peça', 'peças') + ') com a nota. Fica registrado com o seu motivo.</div>'
+    + '<div class="lin"><input data-sbnf="1" inputmode="numeric" placeholder="número da nota" style="flex:0 0 140px"><input data-sbmot="1" placeholder="motivo (obrigatório)" maxlength="200" style="flex:1 1 180px;min-width:0"></div>'
+    + '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" data-sbfora="1" style="width:auto;min-height:0;margin-top:3px"><span class="mu">As peças já estavam fora do saldo (a contagem foi feita sem elas): baixa o pedido sem tirar do estoque.</span></label>'
+    + '<div class="lin"><button class="btn pq" data-sbok="' + esc(F.id) + '|' + esc(p.pedido) + '|' + p.pendente + '">Dar baixa pela nota</button></div></details>';
+}
+// 4 e 5. Pedido de coleção com conferência; planilhas de estoque disponível e de pedidos em aberto
+var COL = null;
+function colRecalc() { if (!COL || !COL.r) return; var pc = {}; COL.r.linhas.forEach(function (l) { if (!l.ok) return; var c = pc[l.sku] = pc[l.sku] || { pede: 0, disp: l.disponivel }; c.pede += Number(l.entra) || 0; }); COL.r.linhas.forEach(function (l) { if (!l.ok) return; var c = pc[l.sku]; l.pede_total = c.pede; l.falta_total = c.disp == null ? null : Math.max(0, c.pede - Math.max(c.disp, 0)); }); }
+function hColecao(p) {
+  return (p.fornecedores || []).map(function (F) {
+    var on = paramV(p, 'PEDIDO_COLECAO') == 'sim', C = COL && COL.forn == F.id ? COL : null;
+    var h = '<div class="card" id="colecao"><h2>Pedido de coleção da ' + esc(F.nome) + ' <span class="pill ' + (on ? 'ok' : 'er') + '">' + (on ? 'Ligado' : 'Desligado') + '</span></h2>'
+      + '<div class="mu">Suba a sugestão feita fora do app: o arquivo de importação (Loja;Referência;Cor;Tamanho;Quantidade;Preço) ou uma planilha .xlsx com uma aba por loja. O app mostra, linha a linha, quanto a ' + esc(F.nome) + ' tem, o que já está pedido e não faturou, o disponível e o que a loja já tem pedido. Você ajusta o "entra" e gera um pedido por loja. Se o disponível não der para tudo, a ' + esc(F.nome) + ' atende pela ordem em que bipa e o resto fica pendente.</div>'
+      + '<div class="lin"><label class="btn sec" style="flex:0 0 auto">Subir a sugestão<input type="file" data-colarq="' + esc(F.id) + '" accept=".csv,.txt,.xlsx" hidden></label>'
+      + '<button class="btn sec" data-coldisp="' + esc(F.id) + '">Baixar estoque e disponível</button><button class="btn sec" data-colab="' + esc(F.id) + '">Baixar pedidos em aberto</button></div>';
+    if (C) {
+      if (C.carregando) h += '<div class="mu" style="margin-top:8px">' + esc(C.nota || 'Lendo ' + C.arquivo + '…') + '</div>';
+      else if (C.r) {
+        var R = C.r, ok = R.linhas.filter(function (l) { return l.ok; }), ruins = R.linhas.filter(function (l) { return !l.ok; }), pecas = ok.reduce(function (s, l) { return s + (Number(l.entra) || 0); }, 0), lojas = {};
+        ok.forEach(function (l) { if (Number(l.entra) > 0) lojas[l.filial] = 1; });
+        var falta = {}; ok.forEach(function (l) { if (l.falta_total) falta[l.sku] = l.falta_total; }); var nf = Object.keys(falta).reduce(function (s, k) { return s + falta[k]; }, 0);
+        h += '<h3>' + esc(C.arquivo) + '</h3><div class="mu">' + pl(ok.length, 'linha', 'linhas') + ' · ' + pecas + ' peças para ' + pl(Object.keys(lojas).length, 'loja', 'lojas') + (ruins.length ? ' · <span class="pill er">' + pl(ruins.length, 'linha com problema', 'linhas com problema') + '</span> (ficam de fora)' : '') + (nf ? ' · <span class="pill av">' + nf + ' peças além do disponível: ficam pendentes</span>' : '') + (C.nota ? '<br>' + esc(C.nota) : '') + '</div>'
+          + '<div class="tabw"><table><tr><th>Loja</th><th>Produto</th><th>Sugestão</th><th>Estoque</th><th>A faturar</th><th>Disponível</th><th>Já pedido p/ a loja</th><th>Entra</th></tr>'
+          + R.linhas.map(function (l, i) {
+            if (!l.ok) return '<tr><td>' + esc(l.loja || '') + '</td><td>' + esc(l.rotulo) + '</td><td>' + esc(l.sugestao) + '</td><td colspan="5"><span class="pill er">' + esc(l.erro) + '</span></td></tr>';
+            var n = function (v) { return v == null ? '—' : (v < 0 ? '<span class="pill er">' + v + '</span>' : v); };
+            return '<tr><td>' + esc(l.loja) + '</td><td>ref ' + esc(l.ref) + ' ' + esc(l.descricao) + '<div class="mu">' + esc(l.cor) + ' · ' + esc(l.tamanho) + (l.falta_total ? ' · <span class="pill av">pedem ' + l.pede_total + ', faltam ' + l.falta_total + '</span>' : '') + '</div></td><td>' + l.sugestao + '</td><td>' + n(l.estoque) + '</td><td>' + l.a_faturar + '</td><td>' + n(l.disponivel) + '</td><td>' + (l.ja_pedido || 0) + '</td><td><input data-colq="' + i + '" value="' + esc(l.entra) + '" inputmode="numeric" style="width:64px;min-height:36px;padding:4px 6px"></td></tr>';
+          }).join('') + '</table></div>'
+          + '<label>Nome dos pedidos</label><input data-colnome="1" value="' + esc(C.nome || '') + '" maxlength="80">'
+          + (on ? '' : '<div class="aviso av" style="margin-top:8px">Gerar está desligado. Ligue "Pedido de coleção da MX" em Ajustes &gt; Liga e desliga.</div>')
+          + '<div class="lin"><button class="btn" data-colgera="1"' + (on ? '' : ' disabled') + '>Gerar os pedidos</button><button class="btn sec" data-colx="1" style="flex:0 0 auto">Fechar</button></div>';
+      }
+    }
+    return h + '</div>';
+  }).join('');
+}
+function colArquivo(id, file) {
+  var F = quadroF(id); if (!F || !file) return;
+  COL = { forn: id, arquivo: file.name, carregando: true, nome: file.name.replace(/\.(xlsx|csv|txt)$/i, '') }; render();
+  var lido = /\.(csv|txt)$/i.test(file.name) ? lerTextoArq(file).then(function (t) { var r = pedidosDoTexto(t, F.lojas); var it = []; r.abas.forEach(function (a) { a.itens.forEach(function (x) { it.push(Object.assign({ filial: a.filial || '' }, x)); }); }); return { itens: it, nota: r.ruins.length ? r.ruins.length + ' linha(s) fora do formato ficaram de fora.' : '' }; })
+    : lerXlsx(file).then(function (abas) { var it = [], sem = []; abas.forEach(function (a) { var its = itensDaAba(a); if (!its.length) return; var f = lojaPalpite(a.nome, F.lojas); if (!f) sem.push(a.nome); its.forEach(function (x) { it.push(Object.assign({ filial: f }, x)); }); }); return { itens: it, nota: sem.length ? 'Aba sem loja reconhecida pelo nome: ' + sem.join(', ') + '.' : '' }; });
+  lido.then(function (x) {
+    if (!x.itens.length) { COL = null; toast('O arquivo não tem linha de pedido.', 'er'); return render(); }
+    COL.nota = 'Conferindo ' + x.itens.length + ' linhas com o cadastro e o estoque…'; render();
+    return api('colecaoConferir', { forn: id, itens: x.itens }).then(function (o) { if (!COL || COL.forn != id) return; COL.carregando = false; COL.r = o.colecao; COL.nota = x.nota; render(); });
+  }).catch(function (e) { COL = null; toast('Não consegui ler o arquivo: ' + e.message, 'er'); render(); });
+}
+function baixaCsv(nome, cab, linhas) {
+  var c = function (v) { v = String(v == null ? '' : v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + [cab].concat(linhas).map(function (l) { return l.map(c).join(';'); }).join('\r\n')], { type: 'text/csv' })); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+}
+$('conteudo').addEventListener('change', function (e) {
+  if (!PAINEL || LOJA_ADM || FORN_ADM || PAINEL.gestorForn) return; var t = e.target, d = t.dataset || {};
+  if (d.colarq) { var fl = t.files && t.files[0]; t.value = ''; return colArquivo(d.colarq, fl); }
+  if (d.colq && COL && COL.r) { var q = Number(String(t.value).replace(',', '.')); if (!(q >= 0) || Math.round(q) != q) { toast('Quantidade inválida: use número inteiro.', 'er'); t.value = COL.r.linhas[Number(d.colq)].entra; return; } COL.r.linhas[Number(d.colq)].entra = q; colRecalc(); return render(); }
+  if (d.colnome && COL) COL.nome = t.value;
+});
+// Ações do painel do Raphael (não do gestor)
+$('conteudo').addEventListener('click', function (e) {
+  if (!PAINEL || LOJA_ADM || FORN_ADM || PAINEL.gestorForn) return; var b = e.target.closest('button'); if (!b) return; var d = b.dataset;
+  if (d.lojaliga) { var kl = d.lojaliga.split('|'), nm = (b.closest('.param') || {}).textContent || ''; if (kl[1] == 'nao' && !confirm('Desligar ' + nm.replace(/(Ligada|Desligada)/, '').trim() + '? A loja fica sem contagem e sem transferência nova. Pedido para a MX continua valendo.')) return; return acao('lojaLiga', { filial: Number(kl[0]), ligar: kl[1] }); }
+  if (d.bloqsalva) { var tx = (document.querySelector('[data-bloqtxt]') || {}).value || ''; return acao('param', { chave: 'BLOQ_TRANSF', valor: tx.split(/\n+/).map(function (x) { return x.trim(); }).filter(String).join('; ') }, 'Exceções salvas. Valem a partir da próxima rotina.'); }
+  if (d.aldesc) { var ka = d.aldesc.split('|'), ma = prompt('Descartar este alerta. Motivo (fica registrado):', 'conferido, está certo'); if (!ma || !ma.trim()) return; return acao('alertaDescartar', { tipo: ka[0], chave: ka.slice(1).join('|'), motivo: ma.trim() }); }
+  if (d.fdescout) { var ko = d.fdescout.split('|'), mo = prompt('Descartar o código ' + ko[1] + ' (peça de outro fornecedor). Motivo (fica registrado):', 'bipada por engano'); if (!mo || !mo.trim()) return; return acao('descartarOutro', { forn: ko[0], sku: ko[1], motivo: mo.trim() }); }
+  if (d.colx) { COL = null; return render(); }
+  if (d.colgera && COL && COL.r) {
+    var ln = COL.r.linhas.filter(function (l) { return l.ok && Number(l.entra) > 0; }); if (!ln.length) { toast('Nenhuma linha com quantidade.', 'er'); return; }
+    var lj = {}; ln.forEach(function (l) { lj[l.filial] = 1; }); var pcs = ln.reduce(function (s, l) { return s + Number(l.entra); }, 0);
+    if (!confirm('Gerar ' + pl(Object.keys(lj).length, 'pedido', 'pedidos') + ' (um por loja), ' + pcs + ' peças, para a ' + (quadroF(COL.forn) || {}).nome + '?')) return;
+    return acao('colecaoGerar', { forn: COL.forn, nome: COL.nome, linhas: ln.map(function (l) { return { filial: l.filial, sku: l.sku, qtd: Number(l.entra) }; }) }).then(function (o) { if (o) { COL = null; render(); } });
+  }
+  if (d.coldisp) { var F1 = quadroF(d.coldisp); return api('estoqueDisp', { forn: d.coldisp }).then(function (o) { baixaCsv('Estoque e disponivel ' + (F1 ? F1.nome : '') + ' ' + hojeISO() + '.csv', ['Código', 'Referência', 'Descrição', 'Cor', 'Tamanho', 'Estoque', 'A faturar', 'Disponível', 'Contada em'], o.estoqueDisp.map(function (x) { return [x.sku, x.ref, x.descricao, x.cor, x.tamanho, x.estoque == null ? 'sem contagem' : x.estoque, x.a_faturar, x.disponivel == null ? '' : x.disponivel, dt(x.contada_em)]; })); toast(o.estoqueDisp.length + ' códigos na planilha.', 'ok'); }).catch(function (er) { toast(er.message, 'er'); }); }
+  if (d.colab) { var F2 = quadroF(d.colab); return api('pedAbertos', { forn: d.colab }).then(function (o) { baixaCsv('Pedidos em aberto ' + (F2 ? F2.nome : '') + ' ' + hojeISO() + '.csv', ['Pedido', 'Data', 'Loja', 'Origem', 'Nome', 'Código', 'Referência', 'Descrição', 'Cor', 'Tamanho', 'Pedido (peças)', 'Faturado', 'Pendente', 'Marca', 'Motivo', 'Última nota'], o.abertos.map(function (x) { return [x.pedido, x.data.split('-').reverse().join('/'), x.loja, x.origem, x.nome, x.sku, x.ref, x.descricao, x.cor, x.tamanho, x.qtd, x.faturado, x.pendente, x.marca, x.motivo, x.ultima_nf]; })); toast(o.abertos.length + ' linhas em aberto na planilha.', 'ok'); }).catch(function (er) { toast(er.message, 'er'); }); }
+});
+// Ações do painel e do gestor da MX (separação protegida e baixa sem bipar)
+$('conteudo').addEventListener('click', function (e) {
+  if (!PAINEL || LOJA_ADM || FORN_ADM) return; var b = e.target.closest('button'); if (!b) return; var d = b.dataset;
+  if (d.sepcanc) { var ks = d.sepcanc.split('|'), n = Number(ks[3]) || 0; if (!confirm('Cancelar a separação do pedido ' + ks[2] + '?' + (n ? ' Isto apaga ' + pl(n, 'peça bipada', 'peças bipadas') + ' (fica uma cópia; dá para desfazer).' : '') + ' Nada sai do estoque e o pedido continua como estava.')) return; return acao('sepCancelar', { forn: ks[0], mov: ks[1] }); }
+  if (d.sepdesf) { var kd = d.sepdesf.split('|'); if (!confirm('Desfazer o cancelamento da separação do pedido ' + kd[2] + '? As peças bipadas voltam para a separação.')) return; return acao('sepDesfazer', { forn: kd[0], mov: kd[1] }); }
+  if (d.sepcie) { var kc = d.sepcie.split('|'); return acao('sepCiente', { forn: kc[0], mov: kc[1] }); }
+  if (d.sbok) {
+    var kb = d.sbok.split('|'), box = b.closest('details'), nf = (box.querySelector('[data-sbnf]').value || '').trim(), mt = (box.querySelector('[data-sbmot]').value || '').trim(), fo = box.querySelector('[data-sbfora]').checked;
+    if (!nf) { toast('Digite o número da nota.', 'er'); return; } if (!mt) { toast('Diga o motivo.', 'er'); return; }
+    if (!confirm('Dar baixa de ' + pl(Number(kb[2]), 'peça', 'peças') + ' do pedido ' + kb[1] + ' pela nota ' + nf + ', sem bipar?' + (fo ? ' O estoque da MX não muda (peças já fora do saldo).' : ' As peças saem do estoque da MX.'))) return;
+    return acao('notaSemBipar', { forn: kb[0], pedido: kb[1], nf: nf, motivo: mt, fora: fo }).then(fpAposAdm);
+  }
 });
 
 function carrega() {
