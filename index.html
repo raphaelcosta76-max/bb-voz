@@ -137,7 +137,7 @@ textarea{min-height:92px;resize:vertical}
    <button class="btn sec" type="button" id="paratxt" style="display:none;margin-top:12px">✍️ Parar e escrever (entrou cliente)</button>
    <button class="btn" type="button" id="micpr" style="margin-top:12px;background:#1f7a3a">🔎 Cliente procura peça que não temos</button>
    <button class="btn sec" type="button" id="micnc" style="margin-top:12px">🙋 Atendeu e não vendeu</button>
-   <div class="hint" id="hint">Toque, ouça a saudação e conte a venda: para quem era, o que você mostrou, o que ela levou e o que olhou e não levou. Depois eu pergunto só o que faltar.<br>Cliente procurando peça que a loja não tem? Use o botão verde com ela ainda na loja.<br>Atendeu e não vendeu por outro motivo? Toque em "Atendeu e não vendeu" e conte quem era, o que ela procurava e por que não levou.</div>
+   <div class="hint" id="hint">Toque, ouça a saudação e conte a venda: para quem era, o que você mostrou, o que ela levou e o que olhou e não levou. <span id="hint1">Depois eu pergunto só o que faltar.</span><br>Cliente procurando peça que a loja não tem? Use o botão verde com ela ainda na loja.<br>Atendeu e não vendeu por outro motivo? Toque em "Atendeu e não vendeu" e conte quem era, o que ela procurava e por que não levou.</div>
   </div>
   <div id="m1"></div>
  </div>
@@ -222,9 +222,12 @@ textarea{min-height:92px;resize:vertical}
   <div class="chips" data-f="relacao"><button class="chip" data-v="mae">Mãe</button><button class="chip" data-v="pai">Pai</button><button class="chip" data-v="avo">Avó/avô</button><button class="chip" data-v="tia">Tia/tio</button><button class="chip" data-v="madrinha">Madrinha</button><button class="chip" data-v="amiga">Amiga</button><button class="chip" data-v="outra">Outra</button></div>
   <input id="f_relacao_outra" placeholder="qual?" style="display:none;margin-top:8px">
   </div><input id="f_cliente_nome" placeholder="nome de quem comprou (se souber)" style="margin-top:8px" autocomplete="off">
+  <div class="sov" id="cpfdeb" style="display:none"><label>De quem é o CPF da nota?</label><!-- v67 (CPF_DE) -->
+  <div class="chips" data-f="cpf_de"><button class="chip" data-v="comprador">De quem comprou</button><button class="chip" data-v="mae">Mãe</button><button class="chip" data-v="pai">Pai</button><button class="chip" data-v="avo">Avó/avô</button><button class="chip" data-v="tia">Tia/tio</button><button class="chip" data-v="outra">Outra pessoa</button></div>
+  <div class="hint" style="font-size:13px;text-align:left;margin-top:4px">Se a nota saiu no CPF de outra pessoa da família, marque aqui. Assim a venda não vira pendência depois.</div></div>
   <div class="socri"><label>Presente ou uso</label>
   <div class="chips" data-f="tipo"><button class="chip" data-v="presente">Presente</button><button class="chip" data-v="uso">Uso próprio</button><button class="chip" data-v="ambos">Os dois</button><button class="chip so36" data-v="nao_sei">Não sei</button></div></div>
-  <label>Ocasião / motivo</label>
+  <label id="l_ctx">Ocasião / motivo</label>
   <input id="f_ocasiao" placeholder="aniversário, chá de fraldas, escola, viagem, Natal, troca...">
   <label class="so36">Criança(s) — todas que ela citou, inclusive bebê a caminho</label>
   <div class="so37 sov" id="cnt37">
@@ -249,10 +252,11 @@ textarea{min-height:92px;resize:vertical}
   <label>Procurou e a loja não tinha</label>
   <div id="fis"></div>
   <button class="link" type="button" id="addfi">+ adicionar peça</button>
+  <div class="chips" data-f="faltou" id="fnada" style="display:none"><button class="chip" data-v="nada">Nada: não faltou peça e ela não olhou outra</button></div><!-- v47 (3.3) -->
   <label>Data ou evento que ela comentou</label>
   <div class="chips" data-f="evento_tipo"><button class="chip" data-v="aniversario">Aniversário</button><button class="chip" data-v="nascimento">Nascimento</button><button class="chip" data-v="cha">Chá</button><button class="chip" data-v="batizado">Batizado</button><button class="chip" data-v="viagem">Viagem</button><button class="chip" data-v="festa">Festa</button><button class="chip" data-v="escola">Escola</button><button class="chip" data-v="natal">Natal</button><button class="chip" data-v="outro">Outro</button></div>
   <div class="row" style="margin-top:8px"><input id="f_evento_data" type="date"><input id="f_proximo_evento" placeholder="o quê (ex.: 1 ano da Ana)"></div><div class="sofar" id="f_evmes"></div>
-  <label>Quer receber novidades da loja (peças e coleções novas)?</label>
+  <label id="l_nov">Quer receber novidades da loja (peças e coleções novas)?</label>
   <div class="chips" data-f="novidades"><button class="chip" data-v="sim">Sim</button><button class="chip" data-v="nao">Não</button><button class="chip" data-v="nao_perguntei">Não perguntei</button></div>
   <label>E promoções?</label>
   <div class="chips" data-f="promocoes"><button class="chip" data-v="sim">Sim</button><button class="chip" data-v="nao">Não</button><button class="chip" data-v="nao_perguntei">Não perguntei</button></div>
@@ -661,7 +665,7 @@ var EU=null;try{EU=JSON.parse(ls('bbvoz_eu')||'null')}catch(e){}
 var LOJA=ls('bbvoz_loja')||(EU&&EU.loja)||'',obOuviu=false;
 var S=null,Q={porLoja:false,vendedoras:[],demo:false,tts:''},F=novoF(),FI=null,feitas=[],fila=[],atual=null,pulou=false,apresentar=false,primeira=true,porVoz=false;
 if(!tok){$('hint').textContent='Link inválido. Use o link de voz que a gerente mandou.';$('mic').disabled=true}
-else api({voz:'quem'}).then(function(q){if(q.mudou){linkMudou(q.lojas||[]);return}if(q.umaLoja){q.rede=true;LOJA=q.loja;ls('bbvoz_loja',LOJA)}Q=q;Q.vendedoras=q.vendedoras||[];if(q.rede){var lj=(q.lojas||[]).filter(function(l){return l.loja==LOJA})[0];if(!lj){EU=null;pedeEu('s1')}else if(EU&&EU.loja==LOJA&&EU.dia==hojeL()&&lj.vendedoras.indexOf(EU.nome)>=0)souEu(EU);else{EU=null;semEu()}}else if(q.porLoja){$('nome').textContent='Sua assistente de vendas';$('loja').textContent='bb básico '+q.loja+' · link da loja'}else{$('nome').textContent=q.nome;$('loja').textContent='bb básico '+q.loja}if(q.demo)$('demo').style.display='block';api({voz:'sugestoes'}).then(function(r){S=r;if(r&&r.cat&&r.cat.length)BASICO=r.cat.map(function(c){return c.nome})}).catch(function(){});setTimeout(adianta,1500)}).catch(function(e){$('hint').textContent='Não consegui identificar o link: '+e.message;$('mic').disabled=true});
+else api({voz:'quem'}).then(function(q){if(q.mudou){linkMudou(q.lojas||[]);return}if(q.umaLoja){q.rede=true;LOJA=q.loja;ls('bbvoz_loja',LOJA)}Q=q;Q.vendedoras=q.vendedoras||[];rel47UI();cpfDeUI();if(q.rede){var lj=(q.lojas||[]).filter(function(l){return l.loja==LOJA})[0];if(!lj){EU=null;pedeEu('s1')}else if(EU&&EU.loja==LOJA&&EU.dia==hojeL()&&lj.vendedoras.indexOf(EU.nome)>=0)souEu(EU);else{EU=null;semEu()}}else if(q.porLoja){$('nome').textContent='Sua assistente de vendas';$('loja').textContent='bb básico '+q.loja+' · link da loja'}else{$('nome').textContent=q.nome;$('loja').textContent='bb básico '+q.loja}if(q.demo)$('demo').style.display='block';api({voz:'sugestoes'}).then(function(r){S=r;if(r&&r.cat&&r.cat.length)BASICO=r.cat.map(function(c){return c.nome})}).catch(function(){});setTimeout(adianta,1500)}).catch(function(e){$('hint').textContent='Não consegui identificar o link: '+e.message;$('mic').disabled=true});
 function nomeEu(){return EU?EU.nome:(Q.porLoja?'':(Q.nome&&!Q.demo?Q.nome:''))}
 
 // ---- voz da assistente: Sulafat no servidor (cache das frases); se falhar, a melhor voz do celular
@@ -786,6 +790,7 @@ function fichaHtml(f){var h='<h2>O que já sabemos</h2>',R$=function(v){return'R
   if(c.tams)h+='<div>Tamanhos mais comprados (12 meses): '+esc(c.tams)+'</div>';
   var pq=perguntaUltima(c,f.historico||[]);if(pq)h+='<div class="pq">💬 Pergunte: “'+esc(pq)+'”</div>'}
  if(f.criancas.length)h+='<div class="t">Crianças</div><ul>'+f.criancas.map(function(c){return'<li>'+(c.nascido=='nao'?'Bebê a caminho'+(c.previsao?' (previsão '+dm(c.previsao)+')':''):esc(c.apelido||(c.sexo=='menina'?'Menina':c.sexo=='menino'?'Menino':'Criança'))+(c.idade_meses!==''?', '+idade(c.idade_meses):'')+(c.tamanho?' · último tamanho '+esc(c.tamanho):''))+(c.dito_em?' <span class="sofar">(dito em '+dm(c.dito_em)+')</span>':'')+'</li>'}).join('')+'</ul>';
+ if((f.presentes_outra_familia||[]).length)h+='<div class="t">Já comprou presente para (outra família)</div><ul>'+f.presentes_outra_familia.map(function(c){return'<li>'+esc(c.desc)+(c.dito_em?' <span class="sofar">('+dm(c.dito_em)+')</span>':'')+'</li>'}).join('')+'</ul>';/* v47 (classe 4.5) */
  if(f.preferencias.length)h+='<div class="t">Recados</div><ul>'+f.preferencias.map(function(p){return'<li>'+esc(p)+'</li>'}).join('')+'</ul>';
  if((f.avisos||[]).length)h+='<div class="t">Quer ser avisada de</div><ul>'+f.avisos.map(function(p){return'<li>'+esc(p)+'</li>'}).join('')+'</ul>';
  var sg=[];f.criancas.forEach(function(c){var pf=perfilDe({criancas:[{nascido:c.nascido,tamanho:'',idade_meses:c.idade_meses,sexo:c.sexo}],tipo:''});var rk=rankPara(S,pf).slice(0,3);if(rk.length)sg.push((c.apelido?esc(c.apelido)+' ('+esc(descPerfil(pf))+')':esc(descPerfil(pf)))+': '+rk.map(function(x){return esc(x.nome)+' '+x.pct+'%'}).join(', '))});
@@ -947,6 +952,7 @@ function criHtml(c,i){if(c.conhecida)return r37()?criK(c,i):'';var sem=c.idade_m
  +'<label>Idade</label><div style="display:flex;align-items:center;gap:6px"><input data-k="anos" inputmode="numeric" value="'+a+'" style="width:64px;flex:0 0 64px"><span class="un">anos</span><input data-k="meses" inputmode="numeric" value="'+m+'" style="width:64px;flex:0 0 64px;margin-left:10px"><span class="un">meses</span></div>'
  +'<label>Menino ou menina</label><div class="chips" data-k="sexo"><button class="chip'+(c.sexo=='menina'?' on':'')+'" data-v="menina">Menina</button><button class="chip'+(c.sexo=='menino'?' on':'')+'" data-v="menino">Menino</button><button class="chip'+(c.nascido=='nao'?' on':'')+'" data-v="nasc">Ainda vai nascer</button></div>'
  +'<label>Tamanho da etiqueta</label><div class="chips" data-k="tamanho">'+TAM.map(function(t){return'<button class="chip'+(c.tamanho==t?' on':'')+'" data-v="'+t+'">'+t+'</button>'}).join('')+'</div>'
+ +(typeof Q=='object'&&Q&&Q.cri_rel?'<label>Quem comprou, para esta criança <span class="un">(só se for diferente do geral)</span></label><div class="chips" data-k="relacao">'+['mae','pai','avo','tia','madrinha','amiga'].map(function(r){return'<button class="chip'+(c.relacao==r?' on':'')+'" data-v="'+r+'">'+({mae:'Mãe',pai:'Pai',avo:'Avó/avô',tia:'Tia/tio',madrinha:'Madrinha',amiga:'Amiga'})[r]+'</button>'}).join('')+'</div>':'')/* v47 (classe 4.6, chave CRI_REL): parentesco por criança */
  +'<div data-k="prevbox" style="display:'+(c.nascido=='nao'?'':'none')+'"><label>Previsão do nascimento</label><input data-k="previsao" type="month" value="'+esc(c.previsao||'')+'"></div>'
  +(r37()?'<button class="link tg" type="button" data-cp="'+(c.compra=='sim'?'nao':'sim')+'">'+(c.compra=='sim'?'Não ganhou peça nesta compra':'Ganhou peça nesta compra')+'</button>':'')+'</div>'}
 // ---- v37r (20/11): relato contado uma vez, sem perguntas faladas de volta; depois a tela de confirmação com botões já marcados pelo relato.
@@ -1028,7 +1034,8 @@ $('cris').addEventListener('click',function(e){var box=e.target.closest('.cri');
  var cp=e.target.closest('[data-cp]');if(cp){e.preventDefault();c.compra=cp.dataset.cp||(c.conhecida?'':'nao');renderCris();renderBasico();msg('mcnt','');return}
  var ch=e.target.closest('.chip');if(!ch)return;e.preventDefault();var g=ch.parentNode,k=g.dataset.k,v=ch.dataset.v;
  if(k=='sexo'){if(v=='nasc'){c.nascido=c.nascido=='nao'?'sim':'nao';box.querySelector('[data-k=prevbox]').style.display=c.nascido=='nao'?'':'none';ch.classList.toggle('on',c.nascido=='nao')}else{c.sexo=c.sexo==v?'':v;g.querySelectorAll('.chip').forEach(function(x){if(x.dataset.v!='nasc')x.classList.toggle('on',x.dataset.v===c.sexo)})}}
- else if(k=='tamanho'){c.tamanho=c.tamanho==v?'':v;g.querySelectorAll('.chip').forEach(function(x){x.classList.toggle('on',x.dataset.v===c.tamanho)})}renderBasico()});
+ else if(k=='tamanho'){c.tamanho=c.tamanho==v?'':v;g.querySelectorAll('.chip').forEach(function(x){x.classList.toggle('on',x.dataset.v===c.tamanho)})}
+ else if(k=='relacao'){c.relacao=c.relacao==v?'':v;g.querySelectorAll('.chip').forEach(function(x){x.classList.toggle('on',x.dataset.v===c.relacao)})}renderBasico()});
 $('cris').addEventListener('input',function(e){var box=e.target.closest('.cri');if(!box)return;var c=F.criancas[+box.dataset.i],k=e.target.dataset.k;if(k=='anos'||k=='meses'){var a=box.querySelector('[data-k=anos]').value,m=box.querySelector('[data-k=meses]').value;c.idade_meses=a===''&&m===''?'':(+a||0)*12+(+m||0)}else c[k]=e.target.value});
 $('cris').addEventListener('change',function(){renderBasico()});
 $('addcri').onclick=function(){F.criancas=F.criancas||[];F.criancas.push({nascido:'sim',idade_meses:'',sexo:'',tamanho:'',apelido:'',previsao:''});renderCris()};
@@ -1110,6 +1117,38 @@ function preenche(){modoNc();if(!F.dica){var dc=dicaPara(S,F,perfilDe(F));if(dc)
 function conferir(){paraOuvir();preenche();show('s2')}
 function lerForm(){F_TXT.forEach(function(k){F[k]=$('f_'+k).value.trim()});F.faltou_itens=(F.faltou_itens||[]).filter(function(n){return String(n.peca||'').trim()});if(F.faltou_itens.length)F.faltou=F.faltou_itens.map(pecaF).join('; ');var mo=$('f_modelos').value;F.modelos_mostrados=mo===''?-1:+mo;F.preferencias=$('f_preferencias').value.split('\n').map(function(s){return s.trim()}).filter(Boolean);
  var ed=$('f_evento_data').value;F.evento_data=ed||(/^\d{4}-\d{2}$/.test(F.evento_data||'')?F.evento_data:'');F.nao_levou=(F.nao_levou||[]).filter(function(n){return String(n.peca||'').trim()});F.perguntadas=feitas.slice();F.pulou=pulou}
+// v47 (3.1, decisão do Raphael 29/11): antes de salvar, um aviso único aponta só o que faltou dos oito itens. Não é bloqueio:
+// ela completa ou salva assim; cada item aceita "não sei" e "não perguntei" ("o que faltou" aceita também "nada").
+// O nome da criança só é cobrado no aviso em compra de uso (a medição conta sempre). Relato incompleto = vazio ou só o número da boleta.
+// v47: chave RELATO47 no servidor (resposta de 'quem'). Desligada, a página fica como antes: sem aviso, sem "Nada", textos de hoje.
+function rel47(){return!!(Q&&Q.rel47)}
+function cpfDeUI(){var b=$('cpfdeb');if(b)b.style.display=Q&&Q.cpf_de?'':'none'}/* v67 (CPF_DE): a pergunta só aparece com a chave ligada */
+function rel47UI(){if(!rel47())return;$('fnada').style.display='';$('l_ctx').textContent='Contexto: o que motivou a compra';$('f_ocasiao').placeholder='natação, viagem, escola, aniversário, chá de fraldas, troca...';$('hint1').textContent='Depois você confere na tela; antes de salvar, a tela avisa o que faltou.'}
+var OITO_N={para_quem:'para quem foi (idade ou tamanho)',presente_uso:'presente ou uso',faltou:'o que faltou ou o que ela olhou e não levou',relato:'o relato: o que ela contou da venda',quem_comprou:'quem comprou',nome:'o nome da criança',pode_avisar:'se ela quer receber novidades e promoções',contexto:'o contexto: o que motivou a compra'};
+var OITO_ORD=['relato','para_quem','presente_uso','quem_comprou','nome','faltou','contexto','pode_avisar'],OITO_ONDE={relato:'f_transcricao',para_quem:'cris',presente_uso:'l_rel',quem_comprou:'l_rel',nome:'cris',faltou:'fis',contexto:'f_ocasiao',pode_avisar:'l_nov'};
+var REL_SO_B=['boleta','cupom','numero','num','nr','n','no','o','a','e','eh','da','do','de'];
+function relVazio(t){return!normaliza(t).replace(/[0-9]+/g,' ').split(' ').filter(function(x){return x&&REL_SO_B.indexOf(x)<0}).length}
+function oitoCalc(){var r=F.oresp||{},nc=naoCri(),cs=(F.criancas||[]).filter(function(c){return c.compra=='sim'}),uso=F.tipo=='uso'||F.tipo=='ambos',ok={},o={faltam:[],aviso:[],nao_sei:[],nao_perguntei:[]};
+ ok.para_quem=nc||(cs.length>0&&!cs.some(semIdTam));
+ ok.presente_uso=nc||['presente','uso','ambos'].indexOf(F.tipo)>=0;if(F.tipo=='nao_sei'&&!r.presente_uso)r=Object.assign({},r,{presente_uso:'nao_sei'});
+ ok.faltou=!!String(F.faltou||'').trim()||(F.faltou_itens||[]).some(function(n){return String(n.peca||'').trim()})||(F.nao_levou||[]).some(function(n){return String(n.peca||'').trim()});
+ ok.relato=!relVazio(F.transcricao);
+ ok.quem_comprou=nc||!!REL_T[F.relacao];
+ ok.nome=nc||!cs.length||cs.every(function(c){return c.nascido=='nao'||!!String(c.apelido||'').trim()});
+ ok.pode_avisar=!!F.novidades&&!!F.promocoes;if(F.novidades=='nao_perguntei'&&F.promocoes=='nao_perguntei'&&!r.pode_avisar)r=Object.assign({},r,{pode_avisar:'nao_perguntei'});
+ ok.contexto=!!String(F.ocasiao||'').trim()||!!F.evento_tipo;
+ OITO_ORD.forEach(function(k){if(r[k]=='nao_sei')o.nao_sei.push(k);else if(r[k]=='nao_perguntei')o.nao_perguntei.push(k);else if(!ok[k]){o.faltam.push(k);if(k!='nome'||uso)o.aviso.push(k)}});
+ return o}
+function oitoAviso(o8,alvo,subst){var b=function(k,v,t){return'<button class="chip" type="button" data-o8="'+k+'" data-v="'+v+'">'+t+'</button>'};
+ $('m2').innerHTML='<div class="dup" id="o8box"><b>Antes de salvar: faltou contar</b>'+o8.aviso.map(function(k){return'<div style="margin-top:10px">• '+esc(OITO_N[k])+(k=='relato'?'':'<div class="chips" style="margin-top:4px">'+(k=='faltou'?b(k,'nada','Nada'):'')+b(k,'nao_sei','Não sei')+b(k,'nao_perguntei','Não perguntei')+'</div>')+'</div>'}).join('')+
+  '<button class="btn" type="button" id="o8comp" style="margin-top:12px">Completar</button><button class="btn sec" type="button" id="o8assim">Salvar assim</button></div>';
+ $('o8comp').onclick=function(){var el=$(OITO_ONDE[o8.aviso[0]]);msg('m2','');if(el)el.scrollIntoView({block:'center'})};
+ $('o8assim').onclick=function(){salvar.oitoOk=1;salvar(subst)};
+ $('o8box').querySelectorAll('[data-o8]').forEach(function(c){c.onclick=function(){var k=c.dataset.o8,v=c.dataset.v;
+  if(k=='faltou'&&v=='nada'){F.faltou='nada';chips(document.querySelector('.chips[data-f="faltou"]'),'nada')}else{F.oresp=F.oresp||{};F.oresp[k]=v}
+  if(k=='pode_avisar'&&v=='nao_perguntei'){['novidades','promocoes'].forEach(function(f){if(!F[f]){F[f]='nao_perguntei';chips(document.querySelector('.chips[data-f="'+f+'"]'),'nao_perguntei')}})}
+  var n=oitoCalc();if(!n.aviso.length){salvar.oitoOk=1;salvar(subst);return}oitoAviso(n,alvo,subst)}});
+ if(!salvar.oitoAv)salvar.oitoAv=o8.aviso.slice();$('o8box').scrollIntoView({block:'center'})}
 function salvar(subst){var alvo=$('s5').style.display!='none'?'m5':'m2',bt=alvo=='m5'?'fsalvar':'salvar';lerForm();if(F.nao_compra){salvarNc(alvo,bt);return}var b=dig(F.boleta);
  if(Q.porLoja&&!F.vendedora){if(alvo=='m5')conferir();msg('m2','Marque quem atendeu.','err');window.scrollTo(0,0);return}
  if(!b||b.length>6){msg(alvo,'Informe o número da boleta (até 6 números).','err');if(alvo=='m2')$('f_boleta').focus();else{conferir();msg('m2','Informe o número da boleta (até 6 números).','err');$('f_boleta').focus()}return}
@@ -1132,9 +1171,12 @@ function salvar(subst){var alvo=$('s5').style.display!='none'?'m5':'m2',bt=alvo=
  if(falta.length&&pulou&&!subst&&!salvar.ciente){salvar.ciente=1;msg(alvo,'Falta: '+falta.join(', ')+'. Se salvar assim, a venda volta amanhã na sua página (Pendente de confirmação) para completar. Toque em Salvar de novo para confirmar.','err');return}
  if(F.modelos_mostrados>=0&&F.modelos_mostrados<4&&!subst&&!salvar.poucos){salvar.poucos=1;msg(alvo,'Só '+F.modelos_mostrados+' modelo(s) mostrado(s) — o mínimo é 4. Está certo? Toque em Salvar de novo para confirmar.','err');return}
  var ce0=dig(F.celular);if(ce0&&!F.celular_nao&&(ce0.length<10||ce0.length>11)){msg(alvo,'Celular com DDD: 10 ou 11 números.','err');return}avisoCel(F);
- $(bt).disabled=true;$(bt).innerHTML='<span class="spin"></span>Salvando…';if(r37())logTela();var d=JSON.parse(JSON.stringify(F));d.boleta=b;d.cpf=dig(F.cpf);if(subst)d.substituir=true;d.v=r37()?'37u':'37q';delete d._pre;delete d._n_ia;delete d._n_resp;if(r37()){d.n_compra=nGrupo('sim');d.n_outras=nGrupo('nao')}
+ if(rel47()&&r37()&&!subst&&!salvar.oitoOk){var o8=oitoCalc();if(o8.aviso.length){if(alvo=='m5')conferir();oitoAviso(o8,alvo,subst);return}}// v47 (3.1): depois de todos os bloqueios e confirmações, para "Salvar assim" gravar de fato
+ $(bt).disabled=true;$(bt).innerHTML='<span class="spin"></span>Salvando…';if(r37())logTela();var d=JSON.parse(JSON.stringify(F));d.boleta=b;d.cpf=dig(F.cpf);if(subst)d.substituir=true;d.v=r37()?'37u':'37q';d.mesma_v=1;/* v47: a página pergunta "é a mesma?" */delete d._pre;delete d._n_ia;delete d._n_resp;if(r37()){d.n_compra=nGrupo('sim');d.n_outras=nGrupo('nao')}
  delete F.outra;/* v44: a escolha sobre o registro da outra vendedora vale para este envio só */
- d.vqs=VQS.slice();api({voz:'gravar',d:d}).then(function(r){VQS=[];if(r.conflito_idade){conflitoIdade(r.conflito_idade,alvo,subst);return}
+ if(rel47()&&d.faltou=='nada'&&!(d.faltou_itens||[]).length&&!(d.nao_levou||[]).length)d.faltou_nada=true;// v47 (3.3)
+ if(rel47()&&r37()){var o8f=oitoCalc();d.oito={faltam:o8f.faltam,aviso:salvar.oitoAv||[],nao_sei:o8f.nao_sei,nao_perguntei:o8f.nao_perguntei,nada:F.faltou=='nada',salvou_assim:!!(salvar.oitoAv&&o8f.aviso.length)}}delete d.oresp;// v47 (3.5)
+ d.vqs=VQS.slice();d.pa_v=1;/* v50: esta página sabe responder pa_confirmar */api({voz:'gravar',d:d}).then(function(r){VQS=[];if(r.conflito_idade){conflitoIdade(r.conflito_idade,alvo,subst);return}if(r.mesma_crianca){mesmaCrianca(r.mesma_crianca,alvo,subst);return}if(r.pa_confirmar){paConfirmar(r,alvo,subst);return}/* v50 (AVISAR_CONF) */
   var voltaBol=function(){delete F.ciente_outra;if(alvo=='m5')conferir();msg('m2','');$('f_boleta').focus()};
   // v44 (28/11): aviso na hora. A boleta é uma venda de outra vendedora, ou já tem registro de outra vendedora: nada é apagado; ela confere o número.
   if(r.de_outra){$(alvo).innerHTML='<div class="dup"><b>A boleta '+esc(b)+' é uma venda da '+esc(r.vendedora)+'</b> ('+esc(r.quando)+(r.pecas?': '+esc(r.pecas):'')+'). Confira o número no cupom.<button class="btn" type="button" id="corr">Vou corrigir a boleta</button><button class="btn sec" type="button" id="eessa">É essa mesmo: o atendimento foi meu</button></div>';
@@ -1156,6 +1198,16 @@ function conflitoIdade(l,alvo,subst){var x=l[0],k=(F.criancas||[])[x.i];if(!k){F
  $(alvo).innerHTML=h;fala(['Entendi duas idades. Qual é a idade?']);
  $(alvo).querySelectorAll('[data-ci]').forEach(function(b){b.onclick=function(){var c=b.dataset.ci;if(c=='ns'){k._nao_sei_idade=x.valores.map(function(v){return v.m});k.idade_meses=''}else{k.idade_meses=x.valores[+c].m;delete k._nao_sei_idade}delete k.idade_alt;
   if(l.length>1){conflitoIdade(l.slice(1),alvo,subst);return}F.conflito_ok=true;msg(alvo,'');salvar(subst)}})}
+// v47 (29/11, decisão do Raphael): criança que parece uma já cadastrada da cliente — quem atende responde se é a mesma. Nada é juntado sozinho.
+// Sim: usa a que já existe. Não: cadastra outra. Não sei: cadastra separada e o Raphael vê que pode ser a mesma.
+// v50 (AVISAR_CONF): a cliente tinha dito que não quer mensagem e agora a vendedora marcou "pode avisar: sim" — confirma antes de gravar
+function paConfirmar(r,alvo,subst){$(alvo).innerHTML='<div class="dup"><b>'+esc(r.texto||'Esta cliente tinha dito que não quer receber mensagens. Ela mudou de ideia?')+'</b><div style="margin:8px 0"></div><button class="btn" type="button" data-pa="sim">Sim, agora ela quer receber</button><button class="btn sec" type="button" data-pa="nao">Não, ela não quer</button></div>';fala(['Ela tinha dito que não quer mensagem. Mudou de ideia?']);
+ $(alvo).querySelectorAll('[data-pa]').forEach(function(b){b.onclick=function(){if(b.dataset.pa=='sim')F.pa_confirma=true;else{F.pode_avisar='nao';['novidades','promocoes'].forEach(function(f){if(F[f]=='sim'){F[f]='nao';var ch=document.querySelector('.chips[data-f="'+f+'"]');if(ch)chips(ch,'nao')}});delete F.pa_confirma}msg(alvo,'');salvar(subst)}})}
+function mesmaCrianca(l,alvo,subst){var x=l[0],k=(F.criancas||[])[x.i];if(!k){if(l.length>1)mesmaCrianca(l.slice(1),alvo,subst);else salvar(subst);return}
+ var h='<div class="dup"><b>É a mesma criança?</b><div style="margin:8px 0">Você falou de: '+esc(x.nova)+'.</div><div style="margin:8px 0">A cliente já tem: '+esc(x.existente)+'.</div>'
+  +'<button class="btn" type="button" data-mc="sim">Sim, é a mesma</button><button class="btn sec" type="button" data-mc="nao">Não, é outra criança</button><button class="btn sec" type="button" data-mc="nao_sei">Não sei</button></div>';
+ $(alvo).innerHTML=h;fala(['É a mesma criança que ela já tem cadastrada?']);
+ $(alvo).querySelectorAll('[data-mc]').forEach(function(b){b.onclick=function(){k.mesma=b.dataset.mc;k.mesma_id=x.id;if(l.length>1){mesmaCrianca(l.slice(1),alvo,subst);return}msg(alvo,'');salvar(subst)}})}
 function salvarNc(alvo,bt){
  if(Q.porLoja&&!F.vendedora){if(alvo=='m5')conferir();msg('m2','Marque quem atendeu.','err');window.scrollTo(0,0);return}
  if(F.cpf&&dig(F.cpf).length!=11){msg(alvo,'O CPF tem 11 números (ou deixe em branco).','err');return}
@@ -1242,7 +1294,7 @@ function pintaPend(){var c=$('pend');if(!c)return;var nm=(EU&&EU.nome)||nomeEu()
 function completaResto(p){if(!p||!p.F)return;F=JSON.parse(JSON.stringify(p.F));F.chave_ant=p.chave;F.etapa='completa';delete F.chave_reg;delete F.pulou;FI=null;feitas=[];pulou=false;atual=null;apresentar=false;porVoz=false;$('okresto').style.display='none';show('s1');comecaVenda(true)}
 // rascunho: se a página fechar antes de salvar, o que foi falado volta ao abrir de novo
 function guarda(){if(F.transcricao||F.boleta)ls('bbvoz_rasc',JSON.stringify({t:Date.now(),F:F,FI:FI,feitas:feitas,pulou:pulou}))}
-function salvo(){ls('bbvoz_rasc',null);ls('bbvoz_txt',null);salvar.ciente=salvar.poucos=0}
+function salvo(){ls('bbvoz_rasc',null);ls('bbvoz_txt',null);salvar.ciente=salvar.poucos=salvar.oitoOk=0;salvar.oitoAv=null}
 window.addEventListener('beforeunload',function(e){if((F.transcricao||F.boleta)&&$('s3').style.display=='none'){guarda();e.preventDefault();e.returnValue='';}});
 document.addEventListener('visibilitychange',function(){if(document.visibilityState=='hidden'&&$('s3').style.display=='none')guarda()});
 (function(){try{var r=JSON.parse(ls('bbvoz_rasc')||'null');if(!r||Date.now()-r.t>12*3600e3)return;var d=document.createElement('div');d.className='card dup';d.innerHTML='<b>Tem um registro não salvo'+(r.F.boleta?' (boleta '+esc(r.F.boleta)+')':'')+'.</b><button class="btn" type="button" id="rcont">Continuar de onde parei</button><button class="btn sec" type="button" id="rdesc">Descartar</button>';$('s1').insertBefore(d,$('s1').firstChild);
