@@ -165,7 +165,7 @@ function abasLoja() {
   var e = EST;
   if (e.modo == 'contagem') return [['contar', 'Contar', e.contar.length]]; // loja da rede: só a contagem
   if (!e.lancar) { e.lancar = (e.enviar || []).filter(function (l) { return l.status == 'de_acordo'; }); e.sair = (e.enviar || []).filter(function (l) { return l.status == 'romaneio'; }); e.saidas = []; e.prestadores = []; }
-  return (e.tarefas ? [['hoje', 'Hoje', e.tarefas.length]] : []).concat([['separar', 'Separar', e.separar.reduce(function (s, l) { return s + l.itens.length; }, 0)], ['lancar', 'Lançar no sistema', e.lancar.length], ['sair', 'Saída da loja', e.sair.length + (e.passagem || []).filter(function (l) { return l.viaEtapa != 'saiu'; }).length], ['receber', 'Receber', e.receber.length], ['contar', 'Contar', e.contar.length]]);
+  return (e.tarefas ? [['hoje', 'Hoje', e.tarefas.length]] : []).concat([['separar', 'Separar', e.separar.reduce(function (s, l) { return s + l.itens.length; }, 0)], ['lancar', 'Lançar no sistema', e.lancar.length], ['sair', 'Saída da loja', e.sair.length + (e.passagem || []).filter(function (l) { return l.viaEtapa != 'saiu'; }).length], ['receber', 'Receber', e.receber.length]].concat(e.notas ? [['chegar', 'A chegar', CHEG ? CHEG.length : 0]] : []).concat([['contar', 'Contar', e.contar.length]]));
 }
 function render() { var r = render0_(); setTimeout(fotosObserva, 0); return r; } // v2.29: miniaturas das fotos da MX em blocos
 function render0_() {
@@ -185,7 +185,7 @@ function render0_() {
   h += (EST.acertos || []).map(function (a) { // v2.15: romaneio com peça que não foi bipada
     return '<div class="aviso er"><b>O romaneio ' + esc(a.romaneio) + ' para o ' + esc(a.paraNome) + ' está diferente do que foi bipado.</b><br>' + esc(a.detalhe) + '<div class="lin"><button class="btn pq" data-acerta="' + a.id + '">A peça foi no saco: acertar o lote</button></div><div class="mu" style="margin-top:6px">Aperte só se a peça foi mesmo no saco. Se não foi, não aperte e avise o Raphael: nesse caso o acerto é no moda UP.</div></div>';
   }).join('');
-  h += { hoje: hHoje, separar: hSeparar, lancar: hLancar, sair: hSaida, receber: hReceber, contar: hContar }[ABA]();
+  h += { hoje: hHoje, separar: hSeparar, lancar: hLancar, sair: hSaida, receber: hReceber, chegar: hChegar, contar: hContar }[ABA]();
   $('conteudo').innerHTML = h;
 }
 $('abas').onclick = function (e) { var bp = e.target.closest('[data-abp]'); if (bp) { ABAP = bp.dataset.abp; AFORM = ''; render(); window.scrollTo(0, 0); return; } var b = e.target.closest('[data-ab]'); if (!b) return; if (b.dataset.ab == 'painel') { LOJA_ADM = null; FRANQ_ADM = null; FORN_ADM = null; FRANQ = null; EST = null; ABA = null; FABA = null; $('abas').hidden = true; return carrega(); } if (EST && EST.modo == 'fornecedor') FABA = b.dataset.ab; else ABA = b.dataset.ab; render(); };
@@ -624,7 +624,7 @@ function pContagens(p) { return hAbrirContagem(p) + hContagens(p) + hAcomp(p); }
 function pMx(p) {
   var h = '';
   (p.fornecedores || []).forEach(function (F) { h += (F.fluxoPed ? hFluxoForn(F) : F.etapas ? hEtapasForn(F.etapas, { nome: F.nome, forn: F.id, notas: F.aguardandoNota }) : '') + hTarefasForn(F.tarefas, { titulo: F.nome + ': outras pendências', forn: F.id }); });
-  return h + hFornPainel(p) + hColecao(p) + hReposicao(p); // v2.28: pedido de coleção com conferência
+  return hNotaPainel(p) + h + hFornPainel(p) + hColecao(p) + hReposicao(p); // v2.28; v2.30: nota pelo número no alto: pedido de coleção com conferência
 }
 // 6. Cobrar e pagar: divergências (cobrança à Alterdata) e fretes
 function pCobrar(p) {
@@ -1816,6 +1816,7 @@ var LIGA = [['GATILHO_ATIVO', 'Pedir o que está zerado e tem doador', 'Todo có
   ['HISTORICO_PEDIDO', 'Histórico de cada pedido', 'Guarda cada mudança dos pedidos entre lojas e dos sacos na aba Historico da planilha. Desligado, para de guardar (o que já foi guardado fica).'],
   ['CONTAGEM_FRANQ', 'Abrir contagem em franquia pelo painel', 'Em "Abrir contagem de uma referência" (aba Contagens), aparecem também as franquias ligadas.'],
   ['PEDE_CONT_DONA', 'Contagem pedida pela dona da franquia', 'Mostra no painel da dona da franquia o bloco "Pedir uma contagem". Ela passa a ver isso assim que ligar.'],
+  ['NOTAS_A_CHEGAR', 'Notas a chegar', 'No painel (aba MX), abre a nota do fornecedor pelo número com o nosso código de cada item. Na loja própria, aparece a aba "A chegar" com as notas sem entrada no sistema e a conferência do que chegou (marcar, bipar, foto do defeito).'],
   ['FOTOS_TODAS', 'Fotos da MX: todas, em blocos', 'Lista todas as fotos da contagem, com as miniaturas carregando ao rolar. Desligado, volta às 60 mais recentes de 30 dias. Vale também para o link do gestor da MX.']];
 function paramV(p, k) { var x = (p.parametros || []).filter(function (y) { return y.chave == k; })[0]; return x ? String(x.valor) : ''; }
 function hLiga(p) {
@@ -2376,6 +2377,149 @@ function carrega() {
 $('atualiza').onclick = function () { if (OCUP || SCAN) return; var b = this; b.disabled = true; b.innerHTML = '↻<span> Atualizando…</span>'; api('estado').then(function (o) { if (o.estado) EST = o.estado; if (o.painel) PAINEL = o.painel; if (o.franq) FRANQ = o.franq; render(); toast('Atualizado agora.', 'ok'); }).catch(function (e) { toast(e.message, 'er'); }).then(function () { b.disabled = false; b.innerHTML = '↻<span> Atualizar</span>'; /* v2.27: no celular o texto fica escondido também depois de atualizar */ }); }; // v2.27: a tela não se atualiza sozinha
 document.addEventListener('visibilitychange', function () { if (!document.hidden && !SCAN && !OCUP) carrega(); });
 carrega();
+
+// ---------- v2.30: notas a chegar (desligado em Ajustes até ele ligar) ----------
+// Loja: aba "A chegar" com as notas emitidas para ela e ainda sem entrada no sistema, e a conferência do que chegou:
+// marca quantas chegaram de cada item (olhando), bipa as etiquetas (segunda contagem), foto do defeito e o resumo da divergência.
+// A conferência em andamento fica guardada neste aparelho até ser enviada (a loja pode parar e voltar).
+var CHEG = null, CONF = null;
+function chegLinhas(n) { return n.itens.map(function (i) { return Object.assign({ k: i.sku || ('?' + i.ref + '|' + i.cor + '|' + i.tamanho) }, i); }); }
+function confNova(n) { return lsGet('conf_' + EST.loja + '_' + n.numero) || { nota: n.numero, cont: {}, bip: {}, fora: {}, fotos: {} }; }
+function confSalva() { if (CONF) lsSet('conf_' + EST.loja + '_' + CONF.nota, CONF); }
+function chegNota() { return CONF && CHEG ? CHEG.filter(function (n) { return n.numero == CONF.nota; })[0] : null; }
+function confSit(l) {
+  var c = CONF.cont[l.k], b = CONF.bip[l.k] || 0, temBip = Object.keys(CONF.bip).length > 0, p = [];
+  if (c === undefined || c === '') return b ? ['bipado ' + b + ', falta marcar', ''] : ['falta conferir', ''];
+  if (+c < l.qtd) p.push('faltou ' + (l.qtd - c)); if (+c > l.qtd) p.push('veio ' + (c - l.qtd) + ' a mais');
+  if (temBip && b != +c) p.push('bipado ' + b + ' × contado ' + c);
+  if ((CONF.fotos[l.k] || []).length) p.push((CONF.fotos[l.k] || []).length + ' com defeito');
+  return p.length ? [p.join('; '), 'er'] : ['chegou certo', 'ok'];
+}
+function hChegar() {
+  if (!CHEG) { api('aChegar').then(function (o) { CHEG = o.aChegar || []; render(); }).catch(function (e) { toast(e.message, 'er'); }); return '<div class="card"><div class="mu">Carregando as notas…</div></div>'; }
+  var n = chegNota();
+  if (n) return hConferir(n);
+  var h = '<div class="card" id="achegar"><h2>A chegar: notas emitidas para a loja' + (CHEG.length ? ': ' + CHEG.length : '') + '</h2><div class="mu">Notas que o fornecedor já emitiu para esta loja e que ainda não têm entrada no sistema. Quando a mercadoria chegar, toque em "Conferir o que chegou".</div>';
+  if (!CHEG.length) return h + '<div class="vazio">Nenhuma nota a chegar.</div></div>';
+  return h + CHEG.map(function (x) {
+    return '<div class="item"><div class="nm"><div class="ds">NF ' + esc(x.numero) + ' · ' + esc(x.fornecedor) + ' · ' + x.pecas + ' peças</div><div class="mu">Emitida em ' + dt(x.emissao) + ' (há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') + ')' + (x.conferida ? ' · <b>conferida em ' + dt(x.conferida.quando) + '</b>: ' + esc(x.conferida.resumo) : '') + '</div>'
+      + '<details><summary>Ver os itens (' + x.itens.length + ')</summary><div class="tabw"><table><tr><th>Produto</th><th>Cor · tam.</th><th>Qtd</th></tr>' + x.itens.map(function (i) { return '<tr><td>' + esc(i.ref) + ' ' + esc(i.descricao) + (i.casou ? (i.confira ? ' <span class="pill av">confira a cor</span>' : '') : ' <span class="pill av">sem código</span>') + '</td><td>' + esc(i.cor) + ' · ' + esc(i.tamanho) + '</td><td>' + i.qtd + '</td></tr>'; }).join('') + '</table></div></details>'
+      + '<div class="lin"><button class="btn pq" data-confabre="' + esc(x.numero) + '">' + (x.conferida ? 'Conferir de novo' : 'Conferir o que chegou') + '</button></div></div></div>';
+  }).join('') + '</div>';
+}
+function hConferir(n) {
+  var L = chegLinhas(n), tot = 0, cont = 0, bipT = 0;
+  L.forEach(function (l) { tot += l.qtd; cont += +(CONF.cont[l.k] || 0); bipT += CONF.bip[l.k] || 0; });
+  Object.keys(CONF.fora).forEach(function (c) { bipT += CONF.fora[c]; });
+  var h = '<div class="card" id="conferir"><div class="lin" style="margin-top:0"><button class="btn sec pq" data-confvolta="1">← Voltar às notas</button></div><h2>Conferir a NF ' + esc(n.numero) + ' · ' + esc(n.fornecedor) + '</h2>'
+    + '<div class="mu">1) Conte olhando as peças e marque quantas chegaram de cada item ("tudo" ou "não chegou" ajudam). 2) Bipe as etiquetas, uma por uma: é a segunda contagem. 3) Tire foto da peça com defeito. 4) Confira o resumo e envie. O que você marcar fica guardado neste aparelho até enviar.</div>'
+    + '<div class="lin"><input id="confcod" inputmode="numeric" placeholder="bipe ou digite o código da etiqueta" autocomplete="off"><button class="btn" data-confcod="1" style="flex:0 0 auto">Bipar</button><button class="btn sec" data-confcam="1" style="flex:0 0 auto">Câmera</button></div>'
+    + '<div class="lin"><button class="btn sec pq" data-conftudo="1">Marcar tudo como chegou</button><button class="btn sec pq" data-conflimpa="1">Limpar</button></div>'
+    + '<div class="mu" style="margin-top:6px">Na nota ' + tot + ' peças · contadas ' + cont + ' · bipadas ' + bipT + '</div>'
+    + L.map(function (l) {
+      var c = CONF.cont[l.k], s = confSit(l);
+      return '<div class="item"><div class="nm"><div class="ds">' + esc(l.ref) + ' ' + esc(l.descricao) + ' · ' + esc(l.cor) + ' · ' + esc(l.tamanho) + (l.casou ? (l.confira ? ' <span class="pill av">confira a cor</span>' : '') : ' <span class="pill av">sem código</span>') + '</div>'
+        + '<div class="mu">Na nota: <b>' + l.qtd + '</b> · bipado: ' + (CONF.bip[l.k] || 0) + ' · ' + (s[1] ? '<span class="pill ' + s[1] + '">' + esc(s[0]) + '</span>' : esc(s[0])) + '</div>'
+        + '<div class="lin" style="margin-top:6px;align-items:center"><input data-confq="' + esc(l.k) + '" type="number" min="0" inputmode="numeric" placeholder="chegou" value="' + (c === undefined ? '' : esc(c)) + '" style="width:84px;flex:0 0 auto"><button class="btn sec pq" data-confok="' + esc(l.k) + '">tudo</button><button class="btn sec pq" data-confzero="' + esc(l.k) + '">não chegou</button>'
+        + '<label class="btn sec pq" style="cursor:pointer">Foto do defeito<input type="file" accept="image/*" capture="environment" data-conffoto="' + esc(l.k) + '" hidden></label></div>'
+        + ((CONF.fotos[l.k] || []).length ? '<div>' + CONF.fotos[l.k].map(function (u) { return '<img src="' + esc(u) + '" alt="defeito" style="width:48px;height:48px;object-fit:cover;border-radius:6px;margin:4px 4px 0 0">'; }).join('') + '</div>' : '') + '</div></div>';
+    }).join('') + hConfResumo(n, L) + '</div>';
+  return h;
+}
+function confResumo(n, L) {
+  var r = { falta: [], mais: [], dif: [], difs: [], def: [], pend: 0 }, temBip = Object.keys(CONF.bip).length > 0;
+  L.forEach(function (l) {
+    var c = CONF.cont[l.k], nm = l.ref + ' ' + l.cor + ' ' + l.tamanho;
+    if (c === undefined || c === '') { r.pend++; return; }
+    if (+c < l.qtd) r.falta.push(nm + ': faltou ' + (l.qtd - c)); else if (+c > l.qtd) r.mais.push(nm + ': veio ' + (c - l.qtd) + ' a mais');
+    r.tc = (r.tc || 0) + (+c); r.tb = (r.tb || 0) + (CONF.bip[l.k] || 0);
+    if (temBip && (CONF.bip[l.k] || 0) != +c) r.difs.push([nm + ': contado ' + c + ', bipado ' + (CONF.bip[l.k] || 0), (CONF.bip[l.k] || 0) > +c]);
+    if ((CONF.fotos[l.k] || []).length) r.def.push(nm + ': ' + CONF.fotos[l.k].length + ' foto(s)');
+  });
+  // bipagem ainda pela metade: só aponta quanto falta bipar e o que foi bipado a mais do que o contado; terminada, lista item a item
+  r.faltaBip = temBip && (r.tb || 0) < (r.tc || 0) ? (r.tc - r.tb) : 0;
+  r.dif = r.difs.filter(function (x) { return !r.faltaBip || x[1]; }).map(function (x) { return x[0]; });
+  r.fora = Object.keys(CONF.fora).map(function (c) { return c + ': bipado ' + CONF.fora[c] + ', não está na nota'; });
+  return r;
+}
+function hConfResumo(n, L) {
+  var r = confResumo(n, L), li = function (t, a) { return a.length ? '<div style="margin-top:6px"><b>' + t + '</b>' + a.map(function (x) { return '<div class="mu">' + esc(x) + '</div>'; }).join('') + '</div>' : ''; };
+  var nada = !r.falta.length && !r.mais.length && !r.dif.length && !r.def.length && !r.fora.length;
+  return '<div style="border-top:2px solid var(--li);margin-top:12px;padding-top:10px"><h3>Resumo da conferência</h3>' + li('Faltou', r.falta) + li('Veio a mais', r.mais) + li('Bipado e fora da nota', r.fora) + (r.faltaBip ? '<div class="mu" style="margin-top:6px"><b>Bipagem pela metade:</b> faltam ' + r.faltaBip + ' peça(s) para bipar.</div>' : '') + li('Contagem × bipagem não bateram', r.dif) + li('Com defeito', r.def)
+    + (r.pend ? '<div class="mu" style="margin-top:6px">' + r.pend + ' item(ns) ainda sem marcar.</div>' : '') + (nada && !r.pend ? '<div class="aviso ok">Tudo chegou certo.</div>' : '')
+    + '<div class="lin"><button class="btn ok" data-confenvia="1">Enviar a conferência</button></div></div>';
+}
+function lidoConf(code) {
+  var n = chegNota(); if (!n) return;
+  var l = chegLinhas(n).filter(function (x) { return x.sku && casa(code, x.sku); })[0];
+  if (l) { CONF.bip[l.k] = (CONF.bip[l.k] || 0) + 1; bip(true); if (SCAN) fb('+1 · ' + l.tamanho, l.ref + ' ' + l.cor + ' — ' + CONF.bip[l.k] + ' de ' + l.qtd + ' na nota', 'ok'); else toast('Bipado: ' + l.ref + ' ' + l.cor + ' ' + l.tamanho + ' (' + CONF.bip[l.k] + ' de ' + l.qtd + ')', 'ok'); }
+  else { var c = String(code).replace(/\D/g, '') || String(code); CONF.fora[c] = (CONF.fora[c] || 0) + 1; bip(false); if (SCAN) fb('NÃO ESTÁ NESTA NOTA', 'Fica no resumo como bipado fora da nota.', 'av'); else toast('O código ' + c + ' não está nesta nota: fica no resumo.', 'er'); }
+  confSalva(); if (!SCAN) { render(); var i = $('confcod'); i && i.focus(); }
+}
+$('conteudo').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-confabre],[data-confvolta],[data-confcod],[data-confcam],[data-conftudo],[data-conflimpa],[data-confok],[data-confzero],[data-confenvia]'); if (!b || !EST || !CHEG) return; var d = b.dataset;
+  if (d.confabre) { CONF = confNova(CHEG.filter(function (n) { return n.numero == d.confabre; })[0]); render(); window.scrollTo(0, 0); return; }
+  if (d.confvolta) { CONF = null; render(); return; }
+  var n = chegNota(); if (!n) return; var L = chegLinhas(n);
+  if (d.confcod) { var v = $('confcod').value.trim(); if (v) lidoConf(v); return; }
+  if (d.confcam) return abreScanner(lidoConf);
+  if (d.conftudo) L.forEach(function (l) { if (CONF.cont[l.k] === undefined || CONF.cont[l.k] === '') CONF.cont[l.k] = l.qtd; });
+  if (d.conflimpa) { if (!confirm('Apagar o que foi marcado e bipado nesta nota?')) return; CONF = { nota: n.numero, cont: {}, bip: {}, fora: {}, fotos: {} }; }
+  if (d.confok) CONF.cont[d.confok] = L.filter(function (l) { return l.k == d.confok; })[0].qtd;
+  if (d.confzero) CONF.cont[d.confzero] = 0;
+  if (d.confenvia) {
+    var r = confResumo(n, L); if (r.pend == L.length) { toast('Marque pelo menos um item antes de enviar.', 'er'); return; }
+    if (r.pend && !confirm(r.pend + ' item(ns) ainda sem marcar. Enviar assim mesmo?')) return;
+    var q = {}; L.forEach(function (l) { if (CONF.cont[l.k] !== undefined && CONF.cont[l.k] !== '') q[l.k] = +CONF.cont[l.k]; });
+    return acao('conferencia', { nota: n.numero, contei: q, bipei: CONF.bip, fora: CONF.fora, fotos: CONF.fotos }).then(function (o) { if (o && o.aChegar) { lsSet('conf_' + EST.loja + '_' + n.numero, null); CHEG = o.aChegar; CONF = null; render(); } });
+  }
+  confSalva(); render();
+});
+$('conteudo').addEventListener('change', function (e) {
+  var q = e.target.closest('[data-confq]'), f = e.target.closest('[data-conffoto]'); if ((!q && !f) || !CONF) return;
+  if (q) { var v = q.value.trim(); if (v === '') delete CONF.cont[q.dataset.confq]; else CONF.cont[q.dataset.confq] = Math.max(0, parseInt(v, 10) || 0); confSalva(); render(); }
+  if (f && f.files[0]) { var k = f.dataset.conffoto, rd = new FileReader(); rd.onload = function () { var im = new Image(); im.onload = function () { var cv = document.createElement('canvas'), s = Math.min(1, 480 / Math.max(im.width, im.height)); cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); var q = .6, u = cv.toDataURL('image/jpeg', q); while (u.length > 300000 && q > .2) { q -= .1; u = cv.toDataURL('image/jpeg', q); } if (u.length > 300000) { toast('A foto ficou grande demais; tire de novo', 'er'); return; } (CONF.fotos[k] = CONF.fotos[k] || []).push(u); confSalva(); render(); }; im.src = rd.result; }; rd.readAsDataURL(f.files[0]); }
+});
+$('conteudo').addEventListener('keydown', function (e) { if (e.key == 'Enter' && e.target.id == 'confcod') { e.preventDefault(); var v = e.target.value.trim(); if (v) lidoConf(v); } });
+
+// Painel: abrir a nota pelo número, com o nosso código de cada item, o que não casou (escolher a cor vira regra) e o bipado da MX.
+var NOTAP = null, NOTAF = 'todos';
+function confFotosLinks(f) { var l = []; Object.keys(f || {}).forEach(function (k) { (f[k] || []).forEach(function (x) { if (x && x.url) l.push('<a href="' + esc(x.url) + '" target="_blank">' + esc(x.nome || 'foto') + '</a>'); }); }); return l.length ? '<div class="mu">Fotos: ' + l.join(' · ') + '</div>' : ''; }
+var COMO_TXT = { codigo_confira: ['código de cor igual, nome diferente: confira', 'av'], codigo: ['pelo código de cor', 'ok'], nome: ['pelo nome da cor', 'ok'], parcial: ['parte do nome: confira', 'av'], ambiguo: ['mais de um código possível', 'er'], sem_ref: ['referência fora do cadastro', 'er'], sem_tamanho: ['tamanho fora do cadastro', 'er'], sem_cor: ['cor não encontrada', 'er'] };
+function hNotaPainel(p) {
+  var on = paramV(p, 'NOTAS_A_CHEGAR') == 'sim';
+  var h = '<div class="card" id="notap"><h2>Abrir nota do fornecedor pelo número</h2>';
+  if (!on) return h + '<div class="mu">Desligado. Para ligar: aba Ajustes, chave "Notas a chegar".</div></div>';
+  h += '<div class="mu">Digite o número da nota: aparece cada item como o fornecedor escreveu e o nosso código ao lado. O que não casou mostra as cores que temos; escolhendo a cor, a regra vale para as próximas notas.</div><div class="lin"><input id="notanum" inputmode="numeric" placeholder="número da nota" value="' + esc(NOTAP && NOTAP.numero || '') + '"><button class="btn" data-notaver="1" style="flex:0 0 auto">Abrir</button></div>';
+  if (!NOTAP) return h + '</div>';
+  if (!NOTAP.achou) return h + '<div class="aviso av">' + esc(NOTAP.msg) + '</div></div>';
+  var n = NOTAP.nota, nc = n.itens.filter(function (i) { return !i.casou; }), pc = n.pecas ? Math.round(1000 * n.casados / n.pecas) / 10 : 0;
+  h += '<h3 style="margin-top:12px">NF ' + esc(n.numero) + ' · ' + esc(n.emit_nome) + '</h3><div class="mu">Emitida em ' + dt(n.emissao) + ' para ' + esc(NOTAP.loja ? NOTAP.loja + ' · ' : '') + esc(n.dest_nome) + ' · ' + n.pecas + ' peças · R$ ' + Number(n.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + (NOTAP.filial ? ' · ' + (NOTAP.entrada ? 'entrada no sistema em ' + dt(NOTAP.entrada) : 'sem entrada no sistema') : '') + '</div>'
+    + '<div class="aviso ' + (nc.length ? 'av' : 'ok') + '"><b>' + n.casados + ' de ' + n.pecas + ' peças com o nosso código (' + String(pc).replace('.', ',') + '%).</b>' + (nc.length ? ' ' + n.nao_casados + ' peça(s) sem código: escolha a cor abaixo.' : '') + '</div>';
+  if (nc.length) h += '<div class="tabw"><table><tr><th>Item</th><th>Referência</th><th>Cor na nota · tam.</th><th>Qtd</th><th>Por quê</th><th>Nossa cor</th></tr>' + nc.map(function (i) {
+    var op = String(i.cores || '').split(' | ').filter(String);
+    return '<tr><td>' + i.n + '</td><td>' + esc(i.ref) + ' ' + esc(i.descricao) + '</td><td>' + esc(i.cor_nota) + ' · ' + esc(i.tam) + '</td><td>' + i.qtd + '</td><td>' + esc((COMO_TXT[i.como] || [i.como])[0]) + '</td><td>' + (op.length ? '<select style="max-width:240px" data-dpsel="' + esc(i.ref) + '|' + esc(i.cor_nota) + '"><option value="">escolha…</option>' + op.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select> <button class="btn pq" data-dpgrava="' + esc(i.ref) + '|' + esc(i.cor_nota) + '">Gravar</button>' : '—') + '</td></tr>';
+  }).join('') + '</table></div>';
+  if (NOTAP.conferencia) h += '<div class="aviso ' + (/Chegou tudo certo/.test(NOTAP.conferencia.resumo) ? 'ok' : 'av') + '"><b>Conferência da loja em ' + dt(NOTAP.conferencia.quando) + '</b> (' + esc(NOTAP.conferencia.quem) + '): ' + esc(NOTAP.conferencia.resumo) + confFotosLinks(NOTAP.conferencia.fotos) + '</div>';
+  var b = NOTAP.bip;
+  if (b && b.pecas_bipadas) h += '<div class="mu" style="margin-top:8px"><b>O que o fornecedor bipou × a nota:</b> bipou ' + b.pecas_bipadas + ' de ' + b.pecas_nota + ' peças (' + b.pct_bipado + '%) · iguais ' + b.iguais + ' · só na nota ' + b.so_nota + ' · bipado e fora da nota ' + b.so_bip + '</div>'
+    + '<details><summary>Código a código (' + b.linhas.length + ')</summary><div class="tabw"><table><tr><th>Código</th><th>Produto</th><th>Bipado</th><th>Na nota</th><th>Dif.</th></tr>' + b.linhas.map(function (x) { return '<tr><td>' + esc(x.sku) + '</td><td>' + esc(x.ref) + ' ' + esc(x.descricao) + ' ' + esc(x.cor) + ' ' + esc(x.tamanho) + '</td><td>' + x.bip + '</td><td>' + x.nota + '</td><td>' + (x.dif ? (x.dif > 0 ? '+' : '') + x.dif : '=') + '</td></tr>'; }).join('') + '</table></div></details>';
+  else if (b) h += '<div class="mu" style="margin-top:8px">O fornecedor não bipou nada para esta nota no app.</div>';
+  var its = n.itens.filter(function (i) { var g = i.casou ? (i.como == 'parcial' || i.como == 'codigo_confira' ? 'parcial' : 'ok') : 'nao'; return NOTAF == 'todos' || NOTAF == g; });
+  h += '<details' + (NOTAF != 'todos' ? ' open' : '') + ' style="margin-top:10px"><summary>Todos os itens da nota, com o nosso código (' + n.itens.length + ')</summary><div class="lin"><select id="notaf"><option value="todos"' + (NOTAF == 'todos' ? ' selected' : '') + '>Todos os itens (' + n.itens.length + ')</option><option value="ok"' + (NOTAF == 'ok' ? ' selected' : '') + '>Casou</option><option value="parcial"' + (NOTAF == 'parcial' ? ' selected' : '') + '>Confira (parte do nome)</option><option value="nao"' + (NOTAF == 'nao' ? ' selected' : '') + '>Não casou</option></select></div>'
+    + '<div class="tabw"><table><tr><th>Item</th><th>Na nota</th><th>Cor · tam. na nota</th><th>Qtd</th><th>Nosso código</th><th>Nossa cor</th><th>Como casou</th></tr>' + its.map(function (i) { var c = COMO_TXT[i.como] || [i.como, '']; return '<tr><td>' + i.n + '</td><td>' + esc(i.cprod) + ' ' + esc(i.xprod) + '</td><td>' + esc(i.cor_nota) + ' · ' + esc(i.tam) + (i.depara ? ' <span class="mu">(lida como ' + esc(i.depara) + ')</span>' : '') + '</td><td>' + i.qtd + '</td><td>' + (i.sku ? '<b>' + esc(i.sku) + '</b> ' + esc(i.descricao) : '—') + '</td><td>' + esc(i.cor) + '</td><td><span class="pill ' + c[1] + '">' + esc(c[0]) + '</span></td></tr>'; }).join('') + '</table></div></details>';
+  return h + '</div>';
+}
+function notaAbre(num) { api('nota', { numero: num }).then(function (o) { NOTAP = o.nota; render(); var c = $('notap'); c && c.scrollIntoView(); }).catch(function (e) { toast(e.message, 'er'); }); }
+$('conteudo').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-notaver],[data-dpgrava]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
+  if (b.dataset.notaver) { var t = $('notanum').value.replace(/\D/g, ''); if (!t) { toast('Digite o número da nota.', 'er'); return; } return notaAbre(t); }
+  var k = b.dataset.dpgrava, s = document.querySelector('[data-dpsel="' + k.replace(/"/g, '\\"') + '"]'), p = k.split('|');
+  if (!s || !s.value) { toast('Escolha a nossa cor antes de gravar.', 'er'); return; }
+  api('deparaGrava', { numero: NOTAP.numero, ref: p[0], cor_nota: p.slice(1).join('|'), cor: s.value }).then(function (o) { NOTAP = o.nota; toast(o.msg, 'ok'); render(); }).catch(function (e) { toast(e.message, 'er'); });
+});
+$('conteudo').addEventListener('change', function (e) { if (e.target.id == 'notaf') { NOTAF = e.target.value; render(); } });
+$('conteudo').addEventListener('keydown', function (e) { if (e.key == 'Enter' && e.target.id == 'notanum' && PAINEL && !LOJA_ADM) { e.preventDefault(); var t = e.target.value.replace(/\D/g, ''); if (t) notaAbre(t); } });
 </script>
 </body>
 </html>
