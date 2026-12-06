@@ -36,6 +36,7 @@ main{padding:12px 12px 90px;max-width:760px;margin:0 auto}
 .fmini{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--li)}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:6px}
 .fgrid a{color:inherit;text-decoration:none;font-size:12px;line-height:1.3}
+.fgrid .fph{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1;border-radius:8px;border:1px dashed var(--li);color:#888;font-size:11px;margin-bottom:3px}
 .fgrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--li);display:block;margin-bottom:3px}
 .item:first-of-type{border-top:0}
 .item .nm{flex:1;min-width:0}
@@ -166,7 +167,8 @@ function abasLoja() {
   if (!e.lancar) { e.lancar = (e.enviar || []).filter(function (l) { return l.status == 'de_acordo'; }); e.sair = (e.enviar || []).filter(function (l) { return l.status == 'romaneio'; }); e.saidas = []; e.prestadores = []; }
   return (e.tarefas ? [['hoje', 'Hoje', e.tarefas.length]] : []).concat([['separar', 'Separar', e.separar.reduce(function (s, l) { return s + l.itens.length; }, 0)], ['lancar', 'Lançar no sistema', e.lancar.length], ['sair', 'Saída da loja', e.sair.length + (e.passagem || []).filter(function (l) { return l.viaEtapa != 'saiu'; }).length], ['receber', 'Receber', e.receber.length], ['contar', 'Contar', e.contar.length]]);
 }
-function render() {
+function render() { var r = render0_(); setTimeout(fotosObserva, 0); return r; } // v2.29: miniaturas das fotos da MX em blocos
+function render0_() {
   if (FRANQ && (FRANQ_ADM || !PAINEL)) return renderFranq();
   if (PAINEL && !LOJA_ADM && !FORN_ADM) return renderPainel();
   if (!EST) return;
@@ -610,7 +612,7 @@ function hJaSairam(p) {
 }
 // 3. Sacos: onde está cada saco, atrasos, lotes, o que cada loja fez, transferências fora do app
 function pSacos(p) {
-  var h = hOnde(p) + hLinhaSaco(p);
+  var h = hOnde(p) + hLinhaSaco(p) + hHistorico(p); // v2.29: histórico de cada pedido
   h += '<div class="card" id="atrasos"><h2>Atrasos</h2>' + (p.atrasos.length ? '<div class="tabw"><table><tr><th>Etapa</th><th>Onde</th><th>Dias</th><th>Detalhe</th></tr>' + p.atrasos.map(function (a) { return '<tr><td><span class="pill er">' + esc(a.tipo) + '</span></td><td>' + esc(a.rota) + '</td><td>' + a.dias + '</td><td>' + esc(a.detalhe) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nenhum atraso.</div>') + '</div>';
   h += '<div class="card"><h2>Lotes (30 dias)</h2>' + (p.lotes.length ? '<div class="tabw"><table><tr><th>Rota</th><th>Situação</th><th>Peças</th><th>Liberado</th><th>Romaneio</th><th>Saiu</th><th>Quem levou</th><th>Entrada</th></tr>' + p.lotes.map(function (l) { return '<tr><td>' + esc(l.rota) + '</td><td>' + esc(ST_LOTE[l.status] || l.status) + (l.nao_encontradas ? ' <span class="pill er">' + l.nao_encontradas + ' não encontrada(s)</span>' : '') + '</td><td>' + l.pecas + '</td><td>' + dt(l.liberado_em) + '</td><td>' + (l.id ? '<button class="lnk" data-saco="' + esc(l.id) + '">' + esc(l.romaneio || 'ver') + '</button>' : esc(l.romaneio || '')) + '</td><td>' + dt(l.enviado_em) + '</td><td>' + esc(l.levou || '') + '</td><td>' + dt(l.entrada_em) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nenhum lote ainda.</div>') + '</div>';
   if (p.foraDoApp.length) h += '<div class="card"><h2>Transferências fora do app (30 dias)</h2>' + p.foraDoApp.map(function (x) { return '<div class="mu" style="padding:4px 0">' + esc(x) + '</div>'; }).join('') + '</div>';
@@ -665,9 +667,35 @@ function hContagens(p) {
 var SACO = null;
 function hLinhaSaco(p) {
   var h = '<div class="card" id="linhasaco"><h2>Linha do tempo de um saco</h2><div class="mu">Tudo o que aconteceu com o saco, do lote liberado à conferência no sistema.</div><div class="lin"><input id="sacorom" inputmode="numeric" placeholder="romaneio" value="' + esc(SACO && SACO.txt || '') + '"><button class="btn" data-saco="" style="flex:0 0 auto">Ver</button></div>';
-  if (SACO && SACO.r) { var r = SACO.r; h += '<div class="flxtl" style="margin-top:10px"><div><b>' + esc(r.rota) + (r.romaneio ? ' · romaneio ' + esc(r.romaneio) : '') + ' · ' + r.pecas + ' peças</b>' + (r.via ? ' · passa pelo ' + esc(r.via) : '') + ' · ' + esc(ST_LOTE[r.status] || r.status) + '</div>' + (r.eventos.length ? r.eventos.map(function (e) { return '<div>' + dt(e.em) + (e.em.length > 10 ? ' ' + esc(e.em.slice(11, 16)) : '') + ' · ' + esc(e.o) + '</div>'; }).join('') : '<div>Nada registrado ainda.</div>') + '</div>'; }
+  if (SACO && SACO.r) { var r = SACO.r; h += '<div class="flxtl" style="margin-top:10px"><div><b>' + esc(r.rota) + (r.romaneio ? ' · romaneio ' + esc(r.romaneio) : '') + ' · ' + r.pecas + ' peças</b>' + (r.via ? ' · passa pelo ' + esc(r.via) : '') + ' · ' + esc(ST_LOTE[r.status] || r.status) + '</div>' + (r.eventos.length ? r.eventos.map(function (e) { return '<div>' + dt(e.em) + (e.em.length > 10 ? ' ' + esc(e.em.slice(11, 16)) : '') + ' · ' + esc(e.o) + '</div>'; }).join('') : '<div>Nada registrado ainda.</div>') + '</div>'
+    + (r.corrige ? '<div id="romcorr" style="margin-top:10px"><label>Corrigir o número do romaneio</label><div class="mu">Use quando o número digitado no app não é o deste saco no moda UP. O motivo é obrigatório. O número velho fica no histórico; a rotina de amanhã confere o saco com o número novo. Saco que o sistema já mostra com entrada no destino não muda: o acerto é no moda UP.</div><div class="lin"><input id="rcnum" inputmode="numeric" placeholder="número certo"><input id="rcmot" placeholder="motivo (obrigatório)" maxlength="120"><button class="btn" data-romcorr="' + esc(r.id) + '" style="flex:0 0 auto">Corrigir</button></div></div>' : ''); }
   return h + '</div>';
 }
+// v2.29 (item 8) — corrigir o número do romaneio de um saco já lançado, só pelo painel
+$('conteudo').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-romcorr]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
+  var n = $('rcnum').value.replace(/\D/g, ''), m = $('rcmot').value.trim(); if (!n) { toast('Digite o número certo do romaneio.', 'er'); return; } if (m.length < 3) { toast('Escreva o motivo da correção: ele fica no registro.', 'er'); return; }
+  if (!confirm('Trocar o romaneio ' + (SACO && SACO.r ? SACO.r.romaneio : '') + ' por ' + n + ' neste saco?')) return;
+  acao('romaneioCorrige', { lote: b.dataset.romcorr, numero: n, motivo: m }).then(function (o) { if (o && o.saco) { SACO = { txt: o.saco.romaneio, r: o.saco }; render(); } });
+});
+// v2.29 (item 6) — Histórico de um pedido entre lojas: cada mudança guardada (nasceu, quantidade, saco, bipado, não achado, cancelado)
+var HIST = null;
+var NOME_ST_IT = { acumulando: 'esperando lote', lote: 'no saco', concluido: 'concluído', cancelado: 'cancelado', nao_encontrado: 'não achado', replanejar: 'procurando outra loja', romaneio: 'lançado no sistema', de_acordo: 'conferido', separando: 'em separação', enviado: 'saiu da loja', recebido: 'recebido', validado: 'conferido pela rotina' };
+function hHistorico(p) {
+  var h = '<div class="card" id="historico"><h2>Histórico de um pedido</h2><div class="mu">Cada mudança de cada pedido entre as lojas, com a data, quem fez e o valor de antes e de depois. Nada é apagado. Digite a referência, o código da etiqueta ou o romaneio.</div><div class="lin"><input id="histtxt" inputmode="numeric" placeholder="referência, código ou romaneio" value="' + esc(HIST && HIST.texto || '') + '"><button class="btn" data-hist="" style="flex:0 0 auto">Ver</button></div>';
+  if (HIST) {
+    var v = function (c, x) { return c == 'status' ? (NOME_ST_IT[x] || String(x).replace(/_/g, ' ')) : c == 'lote' ? (x ? 'saco ' + String(x).slice(-6) : '') : x; };
+    h += HIST.linhas.length ? '<div class="tabw" style="margin-top:8px"><table><tr><th>Quando</th><th>Produto</th><th>Rota</th><th>O que mudou</th><th>Antes</th><th>Depois</th><th>Quem</th></tr>' + HIST.linhas.map(function (x) {
+      return '<tr><td>' + dt(x.quando) + ' ' + esc(String(x.quando).slice(11, 16)) + '</td><td>' + (x.ref ? '<b>' + esc(x.ref) + '</b> ' : '') + esc(x.produto || (x.lote ? 'saco' : '')) + '</td><td>' + esc(x.de + (x.para ? ' → ' + x.para : '')) + '</td><td>' + esc(x.evento) + (x.obs && /cancelado|nasceu|não achado|romaneio/.test(x.evento) ? '<div class="mu">' + esc(x.obs) + '</div>' : '') + '</td><td>' + esc(v(x.campo, x.antes)) + '</td><td>' + esc(v(x.campo, x.depois)) + '</td><td>' + esc(x.quem) + '</td></tr>';
+    }).join('') + '</table></div>' + (HIST.total > HIST.linhas.length ? '<div class="mu">Mostrando as ' + HIST.linhas.length + ' mais novas de ' + HIST.total + '.</div>' : '') : '<div class="mu" style="margin-top:8px">Nada no histórico para ' + esc(HIST.texto) + '. O histórico começa a ser guardado na v2.29; o que mudou antes disso só aparece no histórico de versões da planilha.</div>';
+  }
+  return h + '</div>';
+}
+$('conteudo').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-hist]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
+  var t = $('histtxt').value.trim(); if (!t) { toast('Digite a referência, o código ou o romaneio.', 'er'); return; }
+  api('historico', { texto: t }).then(function (o) { HIST = o.historico; render(); var c = $('historico'); c && c.scrollIntoView(); }).catch(function (e) { toast(e.message, 'er'); });
+});
 $('conteudo').addEventListener('click', function (e) {
   var b = e.target.closest('[data-saco]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
   var txt = b.dataset.saco || ($('sacorom') || {}).value || ''; txt = String(txt).trim(); if (!txt) { toast('Digite o romaneio.', 'er'); return; }
@@ -675,8 +703,9 @@ $('conteudo').addEventListener('click', function (e) {
 });
 // v2.27 (item 1) — Abrir contagem de uma referência inteira numa loja própria (decisão do Raphael, 30/11: a referência inteira).
 function hAbrirContagem(p) {
-  return '<div class="card" id="abrircont"><h2>Abrir contagem de uma referência</h2><div class="mu">Numa loja própria, todas as cores e tamanhos da referência. A loja vê na aba Contar e conta como as outras (cega e dupla). Enquanto a contagem está aberta, a referência não cede nem recebe peça.</div>'
-    + '<div class="lin"><select id="acloja"><option value="">Loja…</option><option value="43">Flamboyant</option><option value="1097">Goiânia Shopping</option><option value="45">Terraço</option></select><input id="acref" inputmode="numeric" placeholder="referência"><button class="btn" data-abrcont style="flex:0 0 auto">Abrir contagem</button></div></div>';
+  var fq = paramV(p, 'CONTAGEM_FRANQ') == 'nao' ? [] : ((p.acomp || {}).franqueados || []).filter(function (x) { return !x.desligada && !x.parada; }); // v2.29: também as franquias ligadas e com carga
+  return '<div class="card" id="abrircont"><h2>Abrir contagem de uma referência</h2><div class="mu">Numa loja própria ou numa franquia ligada, todas as cores e tamanhos da referência. A loja vê na aba Contar e conta como as outras (cega e dupla). Na loja própria, enquanto a contagem está aberta, a referência não cede nem recebe peça. Na franquia, o ajuste é lançado pela dona, como nas outras contagens dela.</div>'
+    + '<div class="lin"><select id="acloja"><option value="">Loja…</option><optgroup label="Lojas próprias"><option value="43">Flamboyant</option><option value="1097">Goiânia Shopping</option><option value="45">Terraço</option></optgroup>' + (fq.length ? '<optgroup label="Franquias">' + fq.map(function (x) { return '<option value="' + x.filial + '">' + esc(x.nome) + '</option>'; }).join('') + '</optgroup>' : '') + '</select><input id="acref" inputmode="numeric" placeholder="referência"><button class="btn" data-abrcont style="flex:0 0 auto">Abrir contagem</button></div></div>';
 }
 $('conteudo').addEventListener('click', function (e) {
   var b = e.target.closest('[data-abrcont]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
@@ -841,13 +870,13 @@ function hAcomp(p) {
     return '<div class="tabw"><table><tr><th>Loja</th>' + (f ? '<th>Dados até</th>' : '') + '<th>Última contagem</th><th>Em 7 dias</th><th>Abertas</th><th>Atrasadas</th><th>A conferir</th><th>Ajustes a lançar</th><th>Parado há</th><th>Lançados e conferidos (30 d)</th>' + (f ? '<th>Fila 1·2·3·4·5</th>' : '') + '</tr>'
       + l.map(function (x) {
         var rs = x.resumo || {};
-        return '<tr><td>' + esc(x.nome) + (x.desligada ? ' <span class="pill">desligada</span>' : '') + (x.parada ? ' <span class="pill er">carga parada</span>' : '') + '</td>' + (f ? '<td>' + (dt(x.carga_ate) || '–') + '</td>' : '') + '<td>' + ult(x) + '</td><td>' + (x.semana || (x.abertas && !x.parada ? '<span class="pill er">0</span>' : 0)) + '</td><td>' + x.abertas + '</td><td>' + (x.atrasadas ? '<span class="pill er">' + x.atrasadas + '</span>' : 0) + '</td><td>' + x.conferir + '</td><td>' + (x.aLancar ? '<span class="pill av">' + x.aLancar + '</span>' : 0) + '</td><td>' + (x.aLancar ? (x.aLancarDias > 2 ? '<span class="pill er">' + x.aLancarDias + ' dias</span>' : x.aLancarDias + (x.aLancarDias == 1 ? ' dia' : ' dias')) : '–') + '</td><td>' + x.lancados30 + '</td>'
+        return '<tr><td>' + esc(x.nome) + (x.desligada ? ' <span class="pill">desligada</span>' : '') + (x.parada ? ' <span class="pill er">carga parada</span>' : '') + '</td>' + (f ? '<td>' + (dt(x.carga_ate) || '–') + '</td>' : '') + '<td>' + ult(x) + '</td><td>' + (x.semana || (x.abertas && !x.parada ? '<span class="pill er">0</span>' : 0)) + '</td><td>' + x.abertas + '</td><td>' + (x.atrasadas ? '<span class="pill er">' + x.atrasadas + '</span>' : 0) + '</td><td>' + x.conferir + (x.espera ? ' *' : '') + '</td><td>' + (x.aLancar ? '<span class="pill av">' + x.aLancar + '</span>' : 0) + '</td><td>' + (x.aLancar ? (x.aLancarDias > 2 ? '<span class="pill er">' + x.aLancarDias + ' dias</span>' : x.aLancarDias + (x.aLancarDias == 1 ? ' dia' : ' dias')) : '–') + '</td><td>' + x.lancados30 + '</td>'
           + (f ? '<td>' + (x.parada ? '–' : [1, 2, 3, 4, 5].map(function (k) { return rs['c' + k] || 0; }).join(' · ')) + '</td>' : '') + '</tr>';
       }).join('') + '</table></div>';
   };
   return '<div class="card"><h2>Contagens e ajustes por loja</h2><div class="mu">A loja está contando? Os ajustes estão sendo lançados? "A lançar" é contagem que não bateu e ainda não tem o ajuste no sistema da loja; "lançado e conferido" é o ajuste que o app encontrou no sistema. O detalhe de cada contagem está no cartão Contagens, mais abaixo.</div>'
     + '<h3>Lojas próprias</h3>' + tab(a.proprias || [], false)
-    + '<h3>Lojas de franqueados</h3>' + (fr.length ? tab(fr, true) + '<div class="mu" style="margin-top:6px">Fila de cores para contar, por prioridade: 1 ' + NOME_CLASSE[1] + ' · 2 ' + NOME_CLASSE[2] + ' · 3 ' + NOME_CLASSE[3] + ' · 4 ' + NOME_CLASSE[4] + ' · 5 ' + NOME_CLASSE[5] + '. Refeita toda manhã às 6h.</div>'
+    + '<h3>Lojas de franqueados</h3>' + (fr.length ? tab(fr, true) + fr.filter(function (x) { return x.espera; }).map(function (x) { return '<div class="mu" style="margin-top:6px">* ' + esc(x.nome) + ': ' + x.espera + (x.espera == 1 ? ' contagem esperando' : ' contagens esperando') + ' a carga da loja para ser conferida, desde ' + dt(x.esperaDesde) + ' (a carga da loja vai até ' + (dt(x.carga_ate) || '–') + ').</div>'; }).join('') + '<div class="mu" style="margin-top:6px">Fila de cores para contar, por prioridade: 1 ' + NOME_CLASSE[1] + ' · 2 ' + NOME_CLASSE[2] + ' · 3 ' + NOME_CLASSE[3] + ' · 4 ' + NOME_CLASSE[4] + ' · 5 ' + NOME_CLASSE[5] + '. Refeita toda manhã às 6h.</div>'
       + '<div class="lin"><button class="btn sec" id="rodarrede">Atualizar a fila agora</button><select id="verfranq"><option value="">Ver o painel do franqueado…</option>' + fr.map(function (x) { return '<option value="' + x.filial + '">' + esc(x.nome) + '</option>'; }).join('') + '</select></div>' : '<div class="mu">Nenhuma loja de franqueado com link ainda.</div>')
     + '</div>';
 }
@@ -871,15 +900,22 @@ function renderFranq() {
     + '<div class="mu" style="margin-top:6px">Últimos 30 dias: ' + f.feitas30 + ' contagens concluídas (' + f.semDiferenca30 + ' sem diferença, ' + f.ajustadas30 + ' com ajuste já lançado).</div></div>';
   h += '<div class="card"><h2>Ajustes a lançar no sistema: ' + f.ajustes.length + '</h2><div class="mu">Contagens que não bateram. <b>Como lançar:</b> no sistema da loja, código por código, faça uma <b>entrada avulsa</b> quando o ajuste é positivo (+) e uma <b>saída avulsa</b> quando é negativo (−), na quantidade da coluna Ajuste. O app confere sozinho no dia seguinte e tira daqui. Lançados e conferidos no sistema nos últimos 30 dias: <b>' + f.ajustadas30 + '</b>.</div>'
     + (f.ajustes.length ? f.ajustes.map(function (a) {
-      return '<h3>Ref ' + esc(a.ref) + ' · ' + esc(a.cor) + ' <span class="mu">contada em ' + dt(a.contada_em) + '</span>' + (a.dias > 2 ? ' <span class="pill er">parado há ' + a.dias + ' dias</span>' : '') + '</h3>' + (a.aviso ? '<div class="aviso av">' + esc(a.aviso) + '</div>' : '') + (a.kardex && a.kardex.skus_ok ? '<div class="mu">' + a.kardex.skus_ok + ' de ' + a.kardex.skus + ' códigos já encontrados no sistema. Falta o restante.</div>' : '') + (a.etiqueta ? '<div class="aviso av">Há peça com etiqueta trocada nesta cor: troque a etiqueta antes de lançar.</div>' : '')
+      return '<h3>Ref ' + esc(a.ref) + ' · ' + esc(a.cor || '(referência inteira)') + ' <span class="mu">contada em ' + dt(a.contada_em) + '</span>' + (a.dias > 2 ? ' <span class="pill er">parado há ' + a.dias + ' dias</span>' : '') + '</h3>' + (a.aviso ? '<div class="aviso av">' + esc(a.aviso) + '</div>' : '') + (a.kardex && a.kardex.skus_ok ? '<div class="mu">' + a.kardex.skus_ok + ' de ' + a.kardex.skus + ' códigos já encontrados no sistema. Falta o restante.</div>' : '') + (a.etiqueta ? '<div class="aviso av">Há peça com etiqueta trocada nesta cor: troque a etiqueta antes de lançar.</div>' : '')
         + '<div class="tabw"><table><tr><th>Código</th><th>Produto</th><th>Tam.</th><th>Contado</th><th>Esperado</th><th>Ajuste</th></tr>' + a.linhas.map(function (l) { return '<tr><td>' + esc(l.sku) + '</td><td>' + esc(l.descricao + ' ' + l.cor) + '</td><td>' + esc(l.tamanho) + '</td><td>' + l.fisico + '</td><td>' + l.esperado + '</td><td><b>' + (l.ajuste > 0 ? '+' : '') + l.ajuste + '</b></td></tr>'; }).join('') + '</table></div>';
     }).join('') : '<div class="mu" style="margin-top:8px">Nenhum ajuste pendente.</div>') + '</div>';
-  h += '<div class="card"><h2>Contagens abertas na loja: ' + f.abertas.length + '</h2>' + (f.abertas.length ? f.abertas.map(function (a) { return '<div class="item"><div class="nm"><div class="ds">Ref ' + esc(a.ref) + ' · ' + esc(a.cor) + '</div><div class="mu">Aberta em ' + dt(a.aberta_em) + (a.origem == 'livre' ? ' · aberta pela loja' : '') + '</div></div>' + (a.dias > 2 ? '<span class="pill er">' + a.dias + ' dias</span>' : '') + '</div>'; }).join('') : '<div class="mu">Nenhuma contagem aberta.</div>')
+  if (f.pedir && !f.parada && !f.desligada) h += '<div class="card" id="fqpede"><h2>Pedir uma contagem</h2><div class="mu">Desconfia do estoque de uma referência? Peça a contagem aqui: a loja vê no bipador, na aba Contar, todas as cores e tamanhos da referência, e conta sem ver a quantidade do sistema. Se não bater, o ajuste aparece acima para você lançar.</div><div class="lin"><input id="fqref" inputmode="numeric" placeholder="referência"><button class="btn" data-fqpede="" style="flex:0 0 auto">Pedir contagem</button></div></div>'; // v2.29
+  h += '<div class="card"><h2>Contagens abertas na loja: ' + f.abertas.length + '</h2>' + (f.abertas.length ? f.abertas.map(function (a) { return '<div class="item"><div class="nm"><div class="ds">Ref ' + esc(a.ref) + ' · ' + esc(a.cor || '(referência inteira)') + '</div><div class="mu">Aberta em ' + dt(a.aberta_em) + (a.origem == 'livre' ? ' · aberta pela loja' : a.origem == 'franq' ? ' · pedida por você' : a.origem == 'painel' ? ' · pedida pelo Raphael' : '') + '</div></div>' + (a.dias > 2 ? '<span class="pill er">' + a.dias + ' dias</span>' : '') + '</div>'; }).join('') : '<div class="mu">Nenhuma contagem aberta.</div>')
     + (f.conferir.length ? '<div class="mu" style="margin-top:8px">' + f.conferir.length + ' contagem(ns) feita(s) aguardando a conferência com o sistema do dia seguinte.</div>' : '') + '</div>';
   h += '<div class="card"><h2>Próximas da fila</h2><div class="mu">A loja recebe 10 de cada vez, nesta ordem. A quantidade do sistema não aparece: a contagem é cega.</div>'
     + (f.fila.length ? '<div class="tabw"><table><tr><th>#</th><th>Produto</th><th>Cor</th><th>Por quê</th></tr>' + f.fila.map(function (x) { return '<tr><td>' + x.ordem + '</td><td>' + esc(x.ref + ' ' + x.descricao) + '</td><td>' + esc(x.cor) + '</td><td>' + esc(x.motivo) + (x.caminho ? ' · tem transferência sem entrada' : '') + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu" style="margin-top:8px">' + (f.parada ? 'Sem fila enquanto a carga estiver parada.' : 'Fila vazia.') + '</div>') + '</div>';
   $('conteudo').innerHTML = h;
 }
+$('conteudo').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-fqpede]'); if (!b || !FRANQ) return;
+  var r = $('fqref').value.replace(/\D/g, ''); if (!r) { toast('Digite a referência.', 'er'); return; }
+  if (!confirm('Pedir a contagem da ref ' + r + ' inteira (todas as cores)? A loja passa a ver no bipador.')) return;
+  acao('pedirContagem', { ref: r });
+});
 function hFretes(p) {
   var f = p.fretes || [];
   var h = '<div class="card" id="fretes"><h2>Fretes a pagar: ' + brl(p.fretesAberto) + '</h2><div class="mu">Entregas de motoboy com custo. O app só registra; o pagamento é feito fora dele.</div>'
@@ -1716,6 +1752,33 @@ $('conteudo').addEventListener('click', function (e) {
   if (b.dataset.gquemok) { var v = (document.querySelector('[data-gquem]').value || '').trim(); if (!v) return toast('Digite o seu nome.', 'er'); lsSet('g_quem', v); return render(); }
   if (b.dataset.gquemx) { lsSet('g_quem', ''); return render(); }
 });
+// v2.29 (item 5) — Fotos da MX: a lista tem todas as fotos atuais; aparecem FVIS de cada vez ("Ver mais" mostra mais) e as miniaturas
+// são pedidas ao servidor em blocos de 24, conforme a foto aparece na tela (rolando ou abrindo a lista).
+var FMINI = {}, FMPEND = {}, FVIS = {}, FMFILA = {}, FOBS = null, FVIS_PASSO = 48;
+function hFotosF(F) {
+  // chave "Fotos da MX: todas, em blocos" desligada: exatamente a lista da v2.28.1 (até 60 fotos de 30 dias, miniatura nas que vierem com ela)
+  if (F.fotosTodas === false) return '<details' + (DOB['fotos|' + F.id] ? ' open' : '') + ' data-dob="fotos|' + esc(F.id) + '"><summary>Fotos tiradas na contagem (30 dias): ' + F.fotos.length + '</summary><div class="mu">Toque na foto para ver o saldo da referência.</div><div class="fgrid">' + F.fotos.map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank" data-fficha="' + esc(F.id) + '|' + esc(x.ref) + '">' + (x.mini ? '<img alt="" src="data:image/jpeg;base64,' + x.mini + '">' : '') + '<b>' + esc(x.ref) + '</b> ' + esc(x.cor) + '<br><span class="mu">' + esc(x.quem) + ' · ' + dt(x.quando) + '</span></a>'; }).join('') + '</div></details>';
+  var n = FVIS[F.id] || FVIS_PASSO, l = F.fotos.slice(0, n);
+  return '<details' + (DOB['fotos|' + F.id] ? ' open' : '') + ' data-dob="fotos|' + esc(F.id) + '"><summary>Fotos tiradas na contagem: ' + F.fotos.length + '</summary><div class="mu">Toque na foto para ver o saldo da referência. A mais nova primeiro.</div><div class="fgrid">'
+    + l.map(function (x) { var mi = x.linha ? FMINI[x.linha] : (x.mini || ''); return '<a href="' + esc(x.url) + '" target="_blank" data-fficha="' + esc(F.id) + '|' + esc(x.ref) + '"' + (x.linha ? ' data-flin="' + x.linha + '" data-fforn="' + esc(F.id) + '"' : '') + '>' + (mi ? '<img alt="" src="data:image/jpeg;base64,' + mi + '">' : '<span class="fph">' + (mi === '' ? 'sem miniatura' : 'carregando…') + '</span>') + '<b>' + esc(x.ref) + '</b> ' + esc(x.cor) + '<br><span class="mu">' + esc(x.quem) + ' · ' + dt(x.quando) + '</span></a>'; }).join('')
+    + '</div>' + (n < F.fotos.length ? '<div class="lin"><button class="btn sec" data-fmais="' + esc(F.id) + '">Ver mais (' + n + ' de ' + F.fotos.length + ')</button></div>' : '') + '</details>';
+}
+function fotosObserva() {
+  var ts = document.querySelectorAll('[data-flin]'); if (!ts.length) return;
+  if (FOBS) FOBS.disconnect();
+  if (!window.IntersectionObserver) { Array.prototype.forEach.call(ts, function (t) { fotosEnfileira(t); }); return Object.keys(FMFILA).forEach(fotosPede); }
+  FOBS = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { FOBS.unobserve(e.target); fotosEnfileira(e.target); } }); Object.keys(FMFILA).forEach(fotosPede); }, { rootMargin: '300px' });
+  Array.prototype.forEach.call(ts, function (t) { if (FMINI[t.dataset.flin] === undefined) FOBS.observe(t); });
+}
+function fotosEnfileira(t) { var l = Number(t.dataset.flin), f = t.dataset.fforn; if (FMINI[l] !== undefined || FMPEND[l]) return; FMPEND[l] = 1; (FMFILA[f] = FMFILA[f] || []).push(l); }
+function fotosPede(f) {
+  var l = (FMFILA[f] || []).splice(0, 24); if (!l.length) return;
+  api('fotosMini', { forn: f, linhas: l }).then(function (o) {
+    l.forEach(function (n) { FMINI[n] = (o.minis || {})[n] || ''; delete FMPEND[n]; var t = document.querySelector('[data-flin="' + n + '"] .fph'); if (t) t.outerHTML = FMINI[n] ? '<img alt="" src="data:image/jpeg;base64,' + FMINI[n] + '">' : '<span class="fph">sem miniatura</span>'; });
+    fotosPede(f);
+  }).catch(function () { l.forEach(function (n) { delete FMPEND[n]; }); });
+}
+document.addEventListener('click', function (e) { var b = e.target.closest('[data-fmais]'); if (!b) return; FVIS[b.dataset.fmais] = (FVIS[b.dataset.fmais] || FVIS_PASSO) + FVIS_PASSO; render(); });
 function hFornPainel(p) {
   return (p.fornecedores || []).map(function (F) {
     var r = F.resumo || {}, fx = F.fluxo || {};
@@ -1727,7 +1790,7 @@ function hFornPainel(p) {
       + (!p.gestorForn ? '<div class="mu" style="margin-top:6px">' + (F.temGestor ? 'O gestor da ' + esc(F.nome) + ' tem um link próprio com este quadro, as tarefas e os mesmos ajustes (estorno, pedidos e descarte de código sem cadastro).' : 'O link do gestor da ' + esc(F.nome) + ' ainda não foi criado.') + '</div>' : '')
       + ((F.ajustesGestor || []).length ? '<details' + (DOB['ajg|' + F.id] ? ' open' : '') + ' data-dob="ajg|' + esc(F.id) + '"><summary>Ajustes feitos pelo gestor (30 dias): ' + F.ajustesGestor.length + '</summary><div class="tabw"><table><tr><th>Quando</th><th>Quem</th><th>Ajuste</th><th>Detalhe</th></tr>' + F.ajustesGestor.map(function (a) { return '<tr><td>' + dt(a.quando) + ' ' + esc(String(a.quando).slice(11, 16)) + '</td><td>' + esc(String(a.quem).replace(/^gestor /, '')) + '</td><td>' + esc(a.acao) + '</td><td>' + esc(a.detalhe) + '</td></tr>'; }).join('') + '</table></div></details>' : '');
     h += '<label>Consultar referência</label><div class="lin" style="margin-top:0"><input data-fcons="' + esc(F.id) + '" inputmode="numeric" placeholder="referência ou código" value="' + esc(FICHA && FICHA.forn == F.id ? FICHA.txt : '') + '"><button class="btn" data-fconsb="' + esc(F.id) + '" style="flex:0 0 auto">Ver saldo</button></div>' + hFichaForn(F); // v2.19
-    if ((F.fotos || []).length) h += '<details' + (DOB['fotos|' + F.id] ? ' open' : '') + ' data-dob="fotos|' + esc(F.id) + '"><summary>Fotos tiradas na contagem (30 dias): ' + F.fotos.length + '</summary><div class="mu">Toque na foto para ver o saldo da referência.</div><div class="fgrid">' + F.fotos.map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank" data-fficha="' + esc(F.id) + '|' + esc(x.ref) + '">' + (x.mini ? '<img alt="" src="data:image/jpeg;base64,' + x.mini + '">' : '') + '<b>' + esc(x.ref) + '</b> ' + esc(x.cor) + '<br><span class="mu">' + esc(x.quem) + ' · ' + dt(x.quando) + '</span></a>'; }).join('') + '</div></details>'; // v2.14
+    if ((F.fotos || []).length) h += hFotosF(F); // v2.29: todas as fotos, miniaturas em blocos ao rolar
     if (F.abertos.length) h += '<h3>Abertos agora</h3>' + F.abertos.map(function (m) { return '<div class="mu" style="padding:3px 0">' + esc(m.rotulo) + (m.ref ? ' ref ' + esc(m.ref) : '') + (m.destino_nome ? ' · ' + esc(m.destino_nome) : '') + ' · ' + esc(m.aberto_por) + ' · desde ' + dt(m.aberto_em) + (m.parado ? ' <span class="pill er">parado há ' + m.dias + ' dias</span>' : '') + '</div>'; }).join('');
     var al = '';
     if (F.negativos.length) al += '<details open><summary><span class="pill er">' + F.negativos.length + '</span> código(s) com saldo negativo</summary><div class="mu">Saiu mais do que foi contado: conte a referência de novo.</div>' + F.negativos.map(function (x) { return '<div class="mu">Ref ' + esc(x.ref) + ' ' + esc(x.descricao + ' ' + x.cor + ' ' + x.tamanho) + ': ' + x.saldo + '</div>'; }).join('') + '</details>';
@@ -1748,7 +1811,12 @@ var LIGA = [['GATILHO_ATIVO', 'Pedir o que está zerado e tem doador', 'Todo có
   ['GRADE_ATIVO', 'Juntar grade entre as lojas', 'Leva o tamanho que falta para a loja que mais vende a cor.'],
   ['REPOSICAO_GRADE', 'Reposição da MX pelo mínimo', 'Libera o botão "Gerar pedido" na reposição da MX. Nada vai para a MX sem você apertar.'],
   ['PEDIDO_COLECAO', 'Pedido de coleção da MX', 'Libera "Gerar os pedidos" na tela de conferência do pedido de coleção (aba MX). Nada vai para a MX sem você apertar.'],
-  ['NOTAS_CHEGOU', 'Notas da MX: o XML chegou?', 'Marca em cada nota emitida no app se o XML chegou, pela lista de notas recebidas no banco. Sem a lista no banco, não marca nada.']];
+  ['NOTAS_CHEGOU', 'Notas da MX: o XML chegou?', 'Marca em cada nota emitida no app se o XML chegou, pela lista de notas recebidas no banco. Sem a lista no banco, não marca nada.'],
+  ['ROMANEIO_UNICO', 'Recusar romaneio repetido', 'A loja não consegue salvar um número de romaneio que já está em outro saco dela. Desligado, aceita como antes.'],
+  ['HISTORICO_PEDIDO', 'Histórico de cada pedido', 'Guarda cada mudança dos pedidos entre lojas e dos sacos na aba Historico da planilha. Desligado, para de guardar (o que já foi guardado fica).'],
+  ['CONTAGEM_FRANQ', 'Abrir contagem em franquia pelo painel', 'Em "Abrir contagem de uma referência" (aba Contagens), aparecem também as franquias ligadas.'],
+  ['PEDE_CONT_DONA', 'Contagem pedida pela dona da franquia', 'Mostra no painel da dona da franquia o bloco "Pedir uma contagem". Ela passa a ver isso assim que ligar.'],
+  ['FOTOS_TODAS', 'Fotos da MX: todas, em blocos', 'Lista todas as fotos da contagem, com as miniaturas carregando ao rolar. Desligado, volta às 60 mais recentes de 30 dias. Vale também para o link do gestor da MX.']];
 function paramV(p, k) { var x = (p.parametros || []).filter(function (y) { return y.chave == k; })[0]; return x ? String(x.valor) : ''; }
 function hLiga(p) {
   return '<div class="card"><h2>Liga e desliga</h2>' + LIGA.map(function (l, i) {
