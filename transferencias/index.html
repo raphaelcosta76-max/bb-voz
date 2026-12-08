@@ -2452,7 +2452,17 @@ carrega();
 var CHEG = null, CONF = null, CGRADE = {};
 function confVazia(n) { return { v: 2, nota: n.numero, ref: '', fis: {}, eti: {}, outros: {}, regs: {}, extras: [], semCad: {}, defeitos: [], defNovo: null, add: {}, abrirAdd: '', base: '', sujo: false }; }
 function confDoSalvo(n, pc) { return { v: 2, nota: n.numero, ref: '', fis: pc.fis || {}, eti: pc.eti || {}, outros: pc.outros || {}, regs: pc.regs || {}, extras: pc.extras || [], semCad: {}, defeitos: pc.defeitos || [], fotosVelhas: pc.fotosVelhas || {}, defNovo: null, add: pc.add || {}, abrirAdd: '', base: pc.quando, sujo: false, velho: pc.velho }; }
-function confNova(n) {
+// v2.32.3: linha da nota que antes não tinha o nosso código e agora tem (única cor do tamanho no cadastro): o contado e o
+// bipado na chave antiga passam para o código. Caso da 15815 na NF 9681 do Terraço (salva em 08/12).
+function confMigra(n, C) {
+  if (!C) return C;
+  (n.itens || []).forEach(function (i) {
+    (i.antes || []).forEach(function (ka) { if (!i.sku || ka == i.sku) return; ['fis', 'eti'].forEach(function (c) { var o = C[c] || {}; if (o[ka]) { o[i.sku] = (o[i.sku] || 0) + o[ka]; delete o[ka]; } }); (C.defeitos || []).forEach(function (d) { if (d.k == ka) d.k = i.sku; }); });
+  });
+  return C;
+}
+function confNova(n) { return confMigra(n, confNova0(n)); }
+function confNova0(n) {
   var loc = lsGet('conf_' + EST.loja + '_' + n.numero), pc = n.parcial;
   if (loc && loc.v != 2) loc = null; // marcado do jeito antigo (v2.30 e v2.31): não serve para a contagem cega
   if (!pc) return loc ? Object.assign(loc, { ref: '' }) : confVazia(n);
@@ -2706,7 +2716,7 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.confsalva) {
     return acao('conferenciaSalva', confDados(n)).then(function (o) {
       if (!o || !o.aChegar) return; CHEG = o.aChegar; var nn = chegNota();
-      if (nn && nn.parcial) { var ref = CONF.ref; CONF = confDoSalvo(nn, nn.parcial); CONF.ref = ref; lsSet('conf_' + EST.loja + '_' + CONF.nota, CONF); }
+      if (nn && nn.parcial) { var ref = CONF.ref; CONF = confMigra(nn, confDoSalvo(nn, nn.parcial)); CONF.ref = ref; lsSet('conf_' + EST.loja + '_' + CONF.nota, CONF); }
       render();
     });
   }
@@ -2730,7 +2740,7 @@ var NOTAP = null, NOTAF = 'todos';
 function confFotosLinks(f) {
   if (f && f.defeitos) return confFotosLinks(f.antigas || {}) + (f.defeitos.length ? '<div class="mu" style="margin-top:6px"><b>Peças com defeito (' + f.defeitos.length + '):</b>' + f.defeitos.map(function (d, i) { return '<div>' + (i + 1) + '. ' + esc(d.k) + ': ' + esc(d.desc) + ' · ' + (d.fotos || []).map(function (x, j) { return '<a href="' + esc(x.url) + '" target="_blank">' + esc(DEF_FOTOS[j][0]) + '</a>'; }).join(' · ') + '</div>'; }).join('') + '</div>' : '');
   var l = []; Object.keys(f || {}).forEach(function (k) { (f[k] || []).forEach(function (x) { if (x && x.url) l.push('<a href="' + esc(x.url) + '" target="_blank">' + esc(x.nome || 'foto') + '</a>'); }); }); return l.length ? '<div class="mu">Fotos: ' + l.join(' · ') + '</div>' : ''; }
-var COMO_TXT = { codigo_confira: ['código de cor igual, nome diferente: confira', 'av'], codigo: ['pelo código de cor', 'ok'], nome: ['pelo nome da cor', 'ok'], parcial: ['parte do nome: confira', 'av'], ambiguo: ['mais de um código possível', 'er'], sem_ref: ['referência fora do cadastro', 'er'], sem_tamanho: ['tamanho fora do cadastro', 'er'], sem_cor: ['cor não encontrada', 'er'] };
+var COMO_TXT = { codigo_confira: ['código de cor igual, nome diferente: confira', 'av'], codigo: ['pelo código de cor', 'ok'], nome: ['pelo nome da cor', 'ok'], parcial: ['parte do nome: confira', 'av'], unica_cor: ['única cor do tamanho: confira', 'av'], ambiguo: ['mais de um código possível', 'er'], sem_ref: ['referência fora do cadastro', 'er'], sem_tamanho: ['tamanho fora do cadastro', 'er'], sem_cor: ['cor não encontrada', 'er'] };
 function hNotaPainel(p) {
   var on = paramV(p, 'NOTAS_A_CHEGAR') == 'sim';
   var h = '<div class="card" id="notap"><h2>Abrir nota do fornecedor pelo número</h2>';
