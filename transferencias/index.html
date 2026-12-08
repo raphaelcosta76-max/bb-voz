@@ -455,10 +455,27 @@ function lidoVenda(C, code) {
   p.ven = p.ven || {}; p.ven[g.sku] = (p.ven[g.sku] || 0) + 1; lsSet('cont_' + C.id, p); bip(true);
   fb('+1 vendida · ' + g.tamanho, g.cor + ' — ' + p.ven[g.sku] + ' vendida(s)', 'ok'); if (!SCAN) render();
 }
+// v2.32.2: o código bipado existe no cadastro? (guarda a resposta na sessão; erro de rede não vira resposta)
+var PRODCAD = {};
+function prodCad(code) {
+  var k = String(code).replace(/\D/g, '') || String(code);
+  if (PRODCAD[k]) return Promise.resolve(PRODCAD[k]);
+  return api('produto', { codigo: code }).then(function (o) { var p = o.produto || { achou: false }; PRODCAD[k] = p; return p; })
+    .catch(function (e) { return { erro: (e && e.message) || 'erro' }; });
+}
 function lidoContar(C, code) {
   var p = progC(C); if (p.passo != 2 && p.passo != 3) return;
   var g = C.grade.filter(function (x) { return casa(code, x.sku); })[0];
-  if (!g) { p.outros.push(String(code).replace(/\D/g, '')); p.bip.push({ c: code, sku: '', r: 'outro' }); lsSet('cont_' + C.id, p); bip(false); fb('ETIQUETA DE OUTRO PRODUTO', 'Registrada. Pode ser etiqueta trocada: separe a peça.', 'av'); if (!SCAN) render(); return; }
+  if (!g) { // v2.32.2 (Raphael, 08/12): código que não existe no cadastro não entra na contagem; recusa na hora e pede para bipar de novo
+    bip(false); fb('Consultando…', '', '');
+    return prodCad(code).then(function (o) {
+      if (o.erro) { fb('NÃO CONSEGUI CONFERIR', 'Bipe de novo: a etiqueta não foi registrada.', 'er'); return; }
+      if (!o.achou) { fb('CÓDIGO SEM CADASTRO', 'Não entra na contagem. Bipe de novo; se repetir, confira a etiqueta.', 'er'); return; }
+      var q = progC(C); if (q.passo != 2 && q.passo != 3) return;
+      q.outros.push(String(code).replace(/\D/g, '')); q.bip.push({ c: code, sku: o.sku || '', r: 'outro' }); lsSet('cont_' + C.id, q);
+      fb('ETIQUETA DE OUTRO PRODUTO', 'Registrada. Pode ser etiqueta trocada: separe a peça.', 'av'); if (!SCAN) render();
+    });
+  }
   p.eti[g.sku] = (p.eti[g.sku] || 0) + 1; p.bip.push({ c: code, sku: g.sku, r: 'ok' }); lsSet('cont_' + C.id, p); bip(true);
   fb('+1 · ' + g.tamanho, g.cor + ' — ' + p.eti[g.sku] + ' etiquetas', 'ok'); if (!SCAN) render();
 }
@@ -675,7 +692,8 @@ function hContagens0(p) {
   var h = '';
   h += '<div class="card" id="contagens"><h2>Contagens</h2>' + (p.negativos ? '<div class="mu" style="margin-bottom:6px">Estoque negativo, contagens abertas: ' + p.negativos.map(function (x) { return esc(x.loja) + ' ' + x.abertas + (x.ajuste ? ' (+' + x.ajuste + ' com ajuste pendente)' : ''); }).join(' · ') + '. Limite por loja no parâmetro CONTA_NEG_DIA.</div>' : '') + (p.contagens.length ? (function (fc) { var pr = p.contagens.filter(function (c) { return c.propria !== false; }), fq = p.contagens.filter(function (c) { return c.propria === false; }); return (fq.length ? '<h3>Lojas próprias</h3>' : '') + (porLoja('c-pr', pr, function (c) { return c.loja; }, fc, resCont) || '<div class="mu">Nenhuma contagem.</div>') + (fq.length ? '<h3>Lojas de franqueados</h3>' + porLoja('c-fq', fq, function (c) { return c.loja; }, fc, resCont) : ''); })(function (c) {
     var r = c.resultado, nomes = c.grade || {};
-    var eti = r && r.etiquetas && r.etiquetas.troca ? '<div class="mu" style="margin-top:6px"><b>Físico × etiqueta</b> (etiqueta trocada: reetiquetar)</div><table><tr><th>Código</th><th>Produto</th><th>Físico</th><th>Etiqueta</th></tr>' + r.etiquetas.diferencas.map(function (x) { var g = nomes[x.sku] || {}; return '<tr><td>' + esc(x.sku) + '</td><td>' + esc([g.d, g.c, g.t].filter(Boolean).join(' ')) + '</td><td>' + x.fisico + '</td><td>' + x.etiqueta + '</td></tr>'; }).join('') + '</table>' : '';
+    var etiD = r && r.etiquetas && r.etiquetas.troca ? (r.etiquetas.diferencas || []).filter(function (x) { return String(x.sku)[0] != '?'; }) : []; // v2.32.2: código sem cadastro não aparece
+    var eti = etiD.length ? '<div class="mu" style="margin-top:6px"><b>Físico × etiqueta</b> (etiqueta trocada: reetiquetar)</div><table><tr><th>Código</th><th>Produto</th><th>Físico</th><th>Etiqueta</th></tr>' + etiD.map(function (x) { var g = nomes[x.sku] || {}; return '<tr><td>' + esc(x.sku) + '</td><td>' + esc([g.d, g.c, g.t].filter(Boolean).join(' ')) + '</td><td>' + x.fisico + '</td><td>' + x.etiqueta + '</td></tr>'; }).join('') + '</table>' : '';
     var dif = r && r.diferencas && r.diferencas.length ? '<table><tr><th>Código</th><th>Tamanho</th><th>Físico</th><th>' + (r.conta && Object.keys(r.conta).length ? 'Esperado' : 'Sistema') + '</th><th>Ajuste</th></tr>' + r.diferencas.map(function (x) { var g = nomes[x.sku] || {}; return '<tr><td>' + esc(x.sku) + '</td><td>' + esc((g.c || '') + ' ' + (g.t || '')) + '</td><td>' + x.fisico + '</td><td>' + x.sistema + '</td><td>' + (x.diferenca > 0 ? '+' : '') + x.diferenca + '</td></tr>'; }).join('') + '</table>' : '';
     var vd = c.etapa == 'venda' && c.info ? '<div class="mu" style="margin-top:4px">Não encontrei ' + esc(c.info.descricao + ' ' + c.info.tamanho) + ': sistema ' + c.info.sistema + ', vendeu ' + c.info.vendeu + ' (informado), tinha ' + c.info.achou + '.' + (r && r.vendas_sistema !== undefined ? ' Vendas no sistema: ' + r.vendas_sistema + '.' : ' A rotina confere as vendas no sistema.') + '</div>' : '';
     var cta = r && r.conta && Object.keys(r.conta).length ? '<div class="mu" style="margin-top:6px"><b>Conta do esperado</b> (fora dos sacos' + (r.saldo_data ? ', saldo de ' + dt(r.saldo_data) : '') + ')</div>' + Object.keys(r.conta).map(function (s) { var x = r.conta[s], g = nomes[s] || {}; return '<div class="mu">' + esc((g.c || '') + ' ' + (g.t || s)) + ': sistema ' + x.sistema + (x.vendas ? ' − ' + x.vendas + ' vendida(s) depois do saldo' : '') + (x.saiu ? ' − ' + x.saiu + ' em transferência (saco ou já saiu, sem baixa no sistema)' : '') + (x.recebido ? ' + ' + x.recebido + ' recebida(s) sem entrada' : '') + ' = <b>' + x.esperado + '</b></div>'; }).join('') : '';
@@ -1180,14 +1198,23 @@ function lidoFContagem(code) {
     if ((x.passo || 1) == 1) { bip(false); fb('PASSO 1: NÃO BIPE', 'Primeiro conte pela peça e digite as quantidades. A bipagem é o passo 2.', 'av'); return; }
     var e = g.filter(function (i) { return casa(code, i.sku); })[0];
     if (e) { var ke = fNorm(e.sku); x.eti[ke] = (x.eti[ke] || 0) + 1; fmSet(M.id, x); var ok = x.eti[ke] <= (x.q[ke] || 0); bip(ok); fb((ok ? '+1 · ' : 'A MAIS · ') + e.cor + ' ' + e.tamanho, 'Etiquetas: ' + x.eti[ke] + ' de ' + (x.q[ke] || 0) + ' contadas pela peça.', ok ? 'ok' : 'av'); if (!SCAN) render(); return; }
-    var c0 = fNorm(code); x.etiOutros[c0] = (x.etiOutros[c0] || 0) + 1; fmSet(M.id, x); bip(false); fb('ETIQUETA DE OUTRO PRODUTO', 'Registrada. Pode ser etiqueta trocada: separe a peça.', 'av'); if (!SCAN) render(); return;
+    // v2.32.2 (Raphael, 08/12: recusa também na MX): etiqueta fora da referência só entra se o código existe no cadastro
+    bip(false); fb('Consultando…', '', '');
+    return fProduto(code).then(function (p) {
+      if (p.erro) { fb('NÃO CONSEGUI CONFERIR', 'Bipe de novo: a etiqueta não foi registrada.', 'er'); return; }
+      if (!p.achou) { fb('CÓDIGO SEM CADASTRO', 'Não entra na contagem. Bipe de novo; se repetir, confira a etiqueta.', 'er'); return; }
+      var y = fm(M.id), c0 = fNorm(code); y.etiOutros = y.etiOutros || {}; y.etiOutros[c0] = (y.etiOutros[c0] || 0) + 1; fmSet(M.id, y);
+      fb('ETIQUETA DE OUTRO PRODUTO', 'Registrada. Pode ser etiqueta trocada: separe a peça.', 'av'); if (!SCAN) render();
+    });
   }
   var it = g.filter(function (i) { return casa(code, i.sku); })[0];
   if (it) { var k = fNorm(it.sku); x.q[k] = (x.q[k] || 0) + 1; fmSet(M.id, x); bip(true); fb('+1 · ' + it.cor + ' ' + it.tamanho, 'Agora: ' + x.q[k] + '. Digite a quantidade do pacote se for o caso.', 'ok'); if (!SCAN) { render(); var inp = document.querySelector('[data-fqtd="' + k + '"]'); inp && inp.select(); } return; }
   fb('Consultando…', '', '');
   fProduto(code).then(function (p) {
     if (p.achou) { bip(false); fb('NÃO É DESTA REFERÊNCIA', p.descricao + ' ' + p.cor + ' ' + p.tamanho + ' é da referência ' + p.ref + ': não entra nesta contagem.', 'er'); return; }
-    var c = fNorm(code), y = fm(M.id); y.outros[c] = (y.outros[c] || 0) + 1; fmSet(M.id, y); bip(false); fb('CÓDIGO SEM CADASTRO', 'Registrado à parte, com a marca. Separe a peça.', 'av'); if (!SCAN) render();
+    bip(false); // v2.32.2 (Raphael, 08/12): código sem cadastro não entra na contagem
+    if (p.erro) { fb('NÃO CONSEGUI CONFERIR', 'Bipe de novo: a peça não foi registrada.', 'er'); return; }
+    fb('CÓDIGO SEM CADASTRO', 'Não entra na contagem. Bipe de novo; se repetir, confira a etiqueta.', 'er');
   });
 }
 
@@ -2424,7 +2451,7 @@ carrega();
 // referências da nota registradas.
 var CHEG = null, CONF = null, CGRADE = {};
 function confVazia(n) { return { v: 2, nota: n.numero, ref: '', fis: {}, eti: {}, outros: {}, regs: {}, extras: [], semCad: {}, defeitos: [], defNovo: null, add: {}, abrirAdd: '', base: '', sujo: false }; }
-function confDoSalvo(n, pc) { return { v: 2, nota: n.numero, ref: '', fis: pc.fis || {}, eti: pc.eti || {}, outros: pc.outros || {}, regs: pc.regs || {}, extras: pc.extras || [], semCad: pc.semCad || {}, defeitos: pc.defeitos || [], fotosVelhas: pc.fotosVelhas || {}, defNovo: null, add: pc.add || {}, abrirAdd: '', base: pc.quando, sujo: false, velho: pc.velho }; }
+function confDoSalvo(n, pc) { return { v: 2, nota: n.numero, ref: '', fis: pc.fis || {}, eti: pc.eti || {}, outros: pc.outros || {}, regs: pc.regs || {}, extras: pc.extras || [], semCad: {}, defeitos: pc.defeitos || [], fotosVelhas: pc.fotosVelhas || {}, defNovo: null, add: pc.add || {}, abrirAdd: '', base: pc.quando, sujo: false, velho: pc.velho }; }
 function confNova(n) {
   var loc = lsGet('conf_' + EST.loja + '_' + n.numero), pc = n.parcial;
   if (loc && loc.v != 2) loc = null; // marcado do jeito antigo (v2.30 e v2.31): não serve para a contagem cega
@@ -2506,8 +2533,6 @@ function hConferir(n) {
       return '<div class="item" data-confref-item="' + esc(x.ref) + '"><div class="nm"><div class="ds">' + esc(x.ref) + ' ' + esc(x.descricao) + (x.fora ? ' <span class="pill av">não está na nota</span>' : '') + '</div><div class="nnota">' + (x.fora ? 'Não veio na nota' : 'Na nota: <b>' + x.notaT + (x.notaT == 1 ? ' peça' : ' peças') + '</b>') + (x.passo ? ' · contadas <b>' + x.fisT + '</b>' + difTxt(x.fisT, x.notaT) : '') + '</div><div class="mu">' + (x.sit[1] ? '<span class="pill ' + x.sit[1] + '">' + esc(x.sit[0]) + '</span>' : esc(x.sit[0])) + (x.passo && x.passo != 1 ? ' · etiquetas ' + x.etiT : '') + '</div>'
         + '<div class="lin"><button class="btn ' + (x.passo ? 'sec ' : '') + 'pq" data-confref="' + esc(x.ref) + '">' + (x.passo == 'fim' ? 'Ver' : x.passo ? 'Continuar' : 'Contar esta referência') + '</button></div></div></div>';
     }).join('');
-  var semCad = Object.keys(CONF.semCad);
-  if (semCad.length) h += '<div class="mu" style="margin-top:8px"><b>Código bipado que o cadastro não conhece:</b> ' + semCad.map(function (c) { return esc(c) + (CONF.semCad[c] > 1 ? ' (' + CONF.semCad[c] + ')' : ''); }).join(', ') + '. Fica registrado na conferência; separe a peça.</div>';
   h += hDefeitos(n, R, faltam);
   h += hSalvarConf() + '<div style="border-top:2px solid var(--li);margin-top:12px;padding-top:10px" id="confres"><h3>Enviar</h3>'
     + (faltam.length ? '<div class="aviso av"><b>Falta registrar a contagem de ' + faltam.length + ' referência(s):</b> ' + esc(faltam.map(function (x) { return x.ref; }).join(', ')) + '. Só dá para enviar com todas contadas pela peça e bipadas. Se não chegou nenhuma peça de uma referência, conclua o passo 1 com zero e registre.</div>'
@@ -2600,7 +2625,8 @@ function hConfRef(n, R) {
     h += '<div class="aviso ok" style="margin-top:10px"><b>Contagem registrada:</b> ' + tf + (tf == 1 ? ' peça contada' : ' peças contadas') + ' e ' + te + (te == 1 ? ' etiqueta bipada.' : ' etiquetas bipadas.') + '</div>'
       + (dvf.length || ou.length ? '<div class="aviso av">Separe para trocar a etiqueta: ' + esc(dvf.map(function (x) { return x.l.cor + ' ' + x.l.tamanho; }).concat(ou.length ? ['as peças com etiqueta de outro produto'] : []).join(', ')) + '.</div>' : '')
       + '<div class="mu" style="margin-top:8px"><b>Peça com defeito?</b> Conte normalmente: ela chegou. Separe a peça; os defeitos são lançados na tela da nota, depois de contar todas as referências.</div>'
-      + '<div class="lin"><button class="btn" data-confrefvolta="1">Próxima referência</button><button class="btn sec" data-cfdenovo="' + id + '" style="flex:0 0 auto">Contar de novo</button></div>';
+      + '<div class="lin"><button class="btn" data-confrefvolta="1">Próxima referência</button><button class="btn sec" data-cfreabre="' + id + '" style="flex:0 0 auto">Reabrir para corrigir</button><button class="btn sec" data-cfdenovo="' + id + '" style="flex:0 0 auto">Contar de novo</button></div>'
+      + '<div class="mu">Achou mais uma peça desta referência? Toque em <b>Reabrir para corrigir</b>: o que já foi contado e bipado continua; acerte a contagem e bipe só a etiqueta da peça nova.</div>';
   }
   return h + hSalvarConf();
 }
@@ -2613,8 +2639,17 @@ function lidoConf(code) {
   if (R && (R.passo == 2 || R.passo == 3)) {
     var l = R.todas.filter(function (x) { return x.sku && casa(code, x.sku); })[0];
     if (l && !R.linhas.some(function (y) { return y.k == l.k; })) (CONF.add[R.ref] = CONF.add[R.ref] || []).push(l.k);
-    if (!l) { (CONF.outros[R.ref] = CONF.outros[R.ref] || []).push(String(code).replace(/\D/g, '')); bip(false); avisoBip('ETIQUETA DE OUTRO PRODUTO', 'Registrada. Pode ser etiqueta trocada: separe a peça.', 'av'); }
-    else { CONF.eti[l.k] = (CONF.eti[l.k] || 0) + 1; bip(true); avisoBip('+1 · ' + l.tamanho, l.cor + ' — ' + CONF.eti[l.k] + ' etiquetas', 'ok'); }
+    if (!l) { // v2.32.2: código sem cadastro não entra na conferência; recusa na hora
+      bip(false); var ref0 = R.ref;
+      return prodCad(code).then(function (o) {
+        if (o.erro) { avisoBip('NÃO CONSEGUI CONFERIR', 'Bipe de novo: a etiqueta não foi registrada.', 'er'); return; }
+        if (!o.achou) { avisoBip('CÓDIGO SEM CADASTRO', 'Não entra na conferência. Bipe de novo; se repetir, confira a etiqueta.', 'er'); return; }
+        if (!CONF || CONF.ref != ref0) return;
+        (CONF.outros[ref0] = CONF.outros[ref0] || []).push(String(code).replace(/\D/g, '')); avisoBip('ETIQUETA DE OUTRO PRODUTO', 'Registrada. Pode ser etiqueta trocada: separe a peça.', 'av');
+        confSalva(); if (!SCAN) { render(); var i = $('confcod'); i && i.focus(); }
+      });
+    }
+    CONF.eti[l.k] = (CONF.eti[l.k] || 0) + 1; bip(true); avisoBip('+1 · ' + l.tamanho, l.cor + ' — ' + CONF.eti[l.k] + ' etiquetas', 'ok');
     confSalva(); if (!SCAN) { render(); var i = $('confcod'); i && i.focus(); } return;
   }
   if (R) { bip(false); avisoBip('NÃO BIPE AGORA', 'Passo 1: conte pela peça. A bipagem é o passo 2.', 'av'); return; }
@@ -2622,7 +2657,7 @@ function lidoConf(code) {
   if (ach) { fechaScanner(); CONF.ref = ach; if (!CONF.regs[ach]) CONF.regs[ach] = { passo: 1 }; confSalva(); render(); window.scrollTo(0, 0); return; }
   fechaScanner();
   api('confGrade', { nota: n.numero, codigo: code }).then(function (o) {
-    if (!o.achou) { var c = String(code).replace(/\D/g, '') || String(code); CONF.semCad[c] = (CONF.semCad[c] || 0) + 1; bip(false); toast('O código ' + c + ' não está no cadastro: fica registrado na conferência. Separe a peça.', 'er'); confSalva(); render(); return; }
+    if (!o.achou) { var c = String(code).replace(/\D/g, '') || String(code); bip(false); toast('CÓDIGO SEM CADASTRO: ' + c + ' não entra na conferência. Bipe de novo; se repetir, confira a etiqueta.', 'er'); return; } // v2.32.2: recusa, não registra
     Object.keys(o.grade).forEach(function (r) { G[r] = o.grade[r]; });
     if (!o.naNota && CONF.extras.indexOf(o.ref) < 0) CONF.extras.push(o.ref);
     CONF.ref = o.ref; if (!CONF.regs[o.ref]) CONF.regs[o.ref] = { passo: 1 }; bip(true);
@@ -2632,7 +2667,7 @@ function lidoConf(code) {
 }
 function confDados(n) { return { nota: n.numero, fis: CONF.fis, eti: CONF.eti, outros: CONF.outros, regs: CONF.regs, extras: CONF.extras, semCad: CONF.semCad, defeitos: CONF.defeitos, fotosVelhas: CONF.fotosVelhas || {}, add: CONF.add }; }
 $('conteudo').addEventListener('click', function (e) {
-  var b = e.target.closest('[data-confabre],[data-confvolta],[data-confcod],[data-confcam],[data-confenvia],[data-confref],[data-confrefvolta],[data-confsalva],[data-cfp],[data-cfm],[data-cfmb],[data-cfmo],[data-cffim],[data-cfvolta],[data-cfreg],[data-cfdenovo],[data-cfaddabre],[data-cfadd],[data-cfaddfecha],[data-cfdefnovo],[data-cfdefcancela],[data-cfdefrefaz],[data-cfdefsalva],[data-cfdefapaga]'); if (!b || !EST || !CHEG) return; var d = b.dataset;
+  var b = e.target.closest('[data-confabre],[data-confvolta],[data-confcod],[data-confcam],[data-confenvia],[data-confref],[data-confrefvolta],[data-confsalva],[data-cfp],[data-cfm],[data-cfmb],[data-cfmo],[data-cffim],[data-cfvolta],[data-cfreg],[data-cfreabre],[data-cfdenovo],[data-cfaddabre],[data-cfadd],[data-cfaddfecha],[data-cfdefnovo],[data-cfdefcancela],[data-cfdefrefaz],[data-cfdefsalva],[data-cfdefapaga]'); if (!b || !EST || !CHEG) return; var d = b.dataset;
   if (d.confabre) { CONF = confNova(CHEG.filter(function (n) { return n.numero == d.confabre; })[0]); render(); window.scrollTo(0, 0); return; }
   if (d.confvolta) { CONF = null; render(); return; }
   var n = chegNota(); if (!n) return;
@@ -2649,11 +2684,15 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.cfaddabre) CONF.abrirAdd = d.cfaddabre;
   if (d.cfaddfecha) CONF.abrirAdd = '';
   if (d.cfadd) { (CONF.add[R.ref] = CONF.add[R.ref] || []).push(d.cfadd); CONF.fis[d.cfadd] = (CONF.fis[d.cfadd] || 0) + 1; CONF.abrirAdd = ''; }
+  if (d.cfm && CONF.defeitos.filter(function (x) { return x.k == d.cfm; }).length >= (CONF.fis[d.cfm] || 0) && CONF.fis[d.cfm]) { toast('Há ' + CONF.defeitos.filter(function (x) { return x.k == d.cfm; }).length + ' peça(s) com defeito lançadas deste tamanho: apague o defeito antes de diminuir.', 'er'); return; } // v2.32.2
   if (d.cfp || d.cfm) { var k = d.cfp || d.cfm; CONF.fis[k] = Math.max(0, (CONF.fis[k] || 0) + (d.cfp ? 1 : -1)); if (!CONF.fis[k]) delete CONF.fis[k]; }
   if (d.cfmb) { CONF.eti[d.cfmb] = Math.max(0, (CONF.eti[d.cfmb] || 0) - 1); if (!CONF.eti[d.cfmb]) delete CONF.eti[d.cfmb]; }
   if (d.cfmo && CONF.outros[d.cfmo]) { CONF.outros[d.cfmo].pop(); if (!CONF.outros[d.cfmo].length) delete CONF.outros[d.cfmo]; }
   if (d.cffim) { if (!confirm('Concluir a contagem física com ' + R.fisT + ' peça(s)? Depois você vai bipar as etiquetas.')) return; reg.passo = 2; }
   if (d.cfvolta) reg.passo = 1;
+  // v2.32.2 (Raphael, 08/12: "tem que dar opção para a loja de reabrir aquela conferência... ela poder alterar aquilo ali"):
+  // a referência registrada volta ao passo 1 com o que já foi contado, bipado e lançado como defeito; registra de novo pelos mesmos passos
+  if (d.cfreabre) { CONF.regs[R.ref] = { passo: 1 }; toast('Referência reaberta: acerte a contagem e registre de novo.', 'ok'); }
   if (d.cfreg) {
     if (R.fisT > 0 && !R.etiT) { toast('Bipe as etiquetas das peças contadas: sem a bipagem a contagem não registra.', 'er'); return; } // v2.31.1: os dois passos são obrigatórios
     var dv = divConf(R);
