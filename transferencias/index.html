@@ -2506,16 +2506,31 @@ function divConf(R) {
   if ((CONF.outros[R.ref] || []).length) o.push({ outros: true });
   return o;
 }
+// v2.32.4: resumo da conferência enviada, para a loja copiar e colar no e-mail (pedido dele, 08/12)
+var RESUMO_NOTA = '';
+function hResumoConf() {
+  var x = RESUMO_NOTA && CHEG ? CHEG.filter(function (n) { return n.numero == RESUMO_NOTA && n.conferida && n.conferida.email; })[0] : null;
+  if (!x) return '';
+  var t = x.conferida.email;
+  return '<div class="card" id="resumoconf"><h2>Resumo da conferência da NF ' + esc(x.numero) + '</h2><div class="mu">Tudo o que veio diferente da nota e as peças com defeito. Toque em "Copiar resumo" e cole no e-mail.</div>'
+    + '<textarea id="resumotxt" readonly rows="' + Math.min(24, t.split('\n').length + 1) + '" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:14px;margin-top:8px">' + esc(t) + '</textarea>'
+    + '<div class="lin"><button class="btn ok" data-confcopia="1">Copiar resumo</button></div><div class="lin"><button class="btn sec pq" data-confresumofecha="1">Fechar o resumo</button></div></div>';
+}
+function copiaTexto(t) {
+  function velho() { var a = $('resumotxt'); if (!a) return false; a.focus(); a.select(); a.setSelectionRange(0, t.length); try { return document.execCommand('copy'); } catch (e) { return false; } }
+  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return velho(); });
+  return Promise.resolve(velho());
+}
 function hChegar() {
   if (!CHEG) { api('aChegar').then(function (o) { CHEG = o.aChegar || []; render(); }).catch(function (e) { toast(e.message, 'er'); }); return '<div class="card"><div class="mu">Carregando as notas…</div></div>'; }
   var n = chegNota();
   if (n) return hConferir(n);
-  var h = '<div class="card" id="achegar"><h2>A chegar: notas emitidas para a loja' + (CHEG.length ? ': ' + CHEG.length : '') + '</h2><div class="mu">Notas que o fornecedor já emitiu para esta loja e que ainda não têm entrada no sistema. Quando a mercadoria chegar, toque em "Conferir o que chegou": cada referência é contada como na aba Contar (pela peça e depois bipando).</div>';
+  var h = hResumoConf() + '<div class="card" id="achegar"><h2>A chegar: notas emitidas para a loja' + (CHEG.length ? ': ' + CHEG.length : '') + '</h2><div class="mu">Notas que o fornecedor já emitiu para esta loja e que ainda não têm entrada no sistema. Quando a mercadoria chegar, toque em "Conferir o que chegou": cada referência é contada como na aba Contar (pela peça e depois bipando).</div>';
   if (!CHEG.length) return h + '<div class="vazio">Nenhuma nota a chegar.</div></div>';
   return h + CHEG.map(function (x) {
     var rs = refsDaNota(x);
     return '<div class="item"><div class="nm"><div class="ds">NF ' + esc(x.numero) + ' · ' + esc(x.fornecedor) + ' · ' + rs.length + (rs.length == 1 ? ' referência' : ' referências') + '</div><div class="mu">Emitida em ' + dt(x.emissao) + ' (há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') + ')' + (x.conferida ? ' · <b>conferência enviada em ' + dt(x.conferida.quando) + '</b>' : '') + (x.parcial ? ' · <b>salva no meio em ' + dt(x.parcial.quando) + ' ' + esc(String(x.parcial.quando).slice(11, 16)) + '</b> (' + esc(x.parcial.quem) + ')' : '') + '</div>'
-      + '<div class="lin"><button class="btn pq" data-confabre="' + esc(x.numero) + '">' + (x.parcial ? 'Continuar a conferência' : x.conferida ? 'Conferir de novo' : 'Conferir o que chegou') + '</button></div></div></div>';
+      + '<div class="lin"><button class="btn pq" data-confabre="' + esc(x.numero) + '">' + (x.parcial ? 'Continuar a conferência' : x.conferida ? 'Conferir de novo' : 'Conferir o que chegou') + '</button>' + (x.conferida && x.conferida.email ? ' <button class="btn sec pq" data-confresumo="' + esc(x.numero) + '">Resumo para copiar</button>' : '') + '</div></div></div>';
   }).join('') + '</div>';
 }
 function hBipConf(ph, cam) { return '<div class="lin"><button class="btn" data-confcam="1">📷 ' + cam + '</button></div><div class="lin"><input id="confcod" inputmode="numeric" placeholder="' + ph + '" autocomplete="off"></div>'; }
@@ -2677,9 +2692,12 @@ function lidoConf(code) {
 }
 function confDados(n) { return { nota: n.numero, fis: CONF.fis, eti: CONF.eti, outros: CONF.outros, regs: CONF.regs, extras: CONF.extras, semCad: CONF.semCad, defeitos: CONF.defeitos, fotosVelhas: CONF.fotosVelhas || {}, add: CONF.add }; }
 $('conteudo').addEventListener('click', function (e) {
-  var b = e.target.closest('[data-confabre],[data-confvolta],[data-confcod],[data-confcam],[data-confenvia],[data-confref],[data-confrefvolta],[data-confsalva],[data-cfp],[data-cfm],[data-cfmb],[data-cfmo],[data-cffim],[data-cfvolta],[data-cfreg],[data-cfreabre],[data-cfdenovo],[data-cfaddabre],[data-cfadd],[data-cfaddfecha],[data-cfdefnovo],[data-cfdefcancela],[data-cfdefrefaz],[data-cfdefsalva],[data-cfdefapaga]'); if (!b || !EST || !CHEG) return; var d = b.dataset;
+  var b = e.target.closest('[data-confabre],[data-confvolta],[data-confresumo],[data-confresumofecha],[data-confcopia],[data-confcod],[data-confcam],[data-confenvia],[data-confref],[data-confrefvolta],[data-confsalva],[data-cfp],[data-cfm],[data-cfmb],[data-cfmo],[data-cffim],[data-cfvolta],[data-cfreg],[data-cfreabre],[data-cfdenovo],[data-cfaddabre],[data-cfadd],[data-cfaddfecha],[data-cfdefnovo],[data-cfdefcancela],[data-cfdefrefaz],[data-cfdefsalva],[data-cfdefapaga]'); if (!b || !EST || !CHEG) return; var d = b.dataset;
   if (d.confabre) { CONF = confNova(CHEG.filter(function (n) { return n.numero == d.confabre; })[0]); render(); window.scrollTo(0, 0); return; }
   if (d.confvolta) { CONF = null; render(); return; }
+  if (d.confresumo) { RESUMO_NOTA = d.confresumo; render(); window.scrollTo(0, 0); return; }
+  if (d.confresumofecha) { RESUMO_NOTA = ''; render(); return; }
+  if (d.confcopia) { var tx = ($('resumotxt') || {}).value || ''; copiaTexto(tx).then(function (ok) { toast(ok ? 'Resumo copiado: cole no e-mail.' : 'Não consegui copiar: selecione o texto e copie.', ok ? 'ok' : 'er'); }); return; }
   var n = chegNota(); if (!n) return;
   if (d.confref) { CONF.ref = d.confref; if (!CONF.regs[d.confref]) CONF.regs[d.confref] = { passo: 1 }; confSalva(); render(); window.scrollTo(0, 0); return; }
   if (d.confrefvolta) { CONF.ref = ''; render(); window.scrollTo(0, 0); return; }
@@ -2724,7 +2742,7 @@ $('conteudo').addEventListener('click', function (e) {
     var faltam = confRefs(n).filter(function (x) { return x.passo != 'fim'; });
     if (faltam.length) { toast('Falta registrar a contagem de: ' + faltam.map(function (x) { return x.ref; }).join(', ') + '.', 'er'); return; }
     if (!confirm('Enviar a conferência da NF ' + n.numero + '? Depois de enviada não dá para mudar (só conferir de novo).')) return;
-    return acao('conferencia', confDados(n)).then(function (o) { if (o && o.aChegar) { lsSet('conf_' + EST.loja + '_' + n.numero, null); CHEG = o.aChegar; CONF = null; render(); } });
+    return acao('conferencia', confDados(n)).then(function (o) { if (o && o.aChegar) { lsSet('conf_' + EST.loja + '_' + n.numero, null); CHEG = o.aChegar; CONF = null; RESUMO_NOTA = n.numero; render(); window.scrollTo(0, 0); } });
   }
   confSalva(); render();
 });
