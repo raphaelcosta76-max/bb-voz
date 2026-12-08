@@ -129,8 +129,14 @@ function api(acao, dados) {
 function guardaFotos(p) { (p.fornecedores || []).forEach(function (F) { if (F.semFotos) { var v = PAINEL && (PAINEL.fornecedores || []).filter(function (x) { return x.id == F.id; })[0]; F.fotos = v && v.fotos ? v.fotos : []; } }); return p; }
 function acao(nome, dados, msgOk) {
   if (OCUP) return Promise.resolve(); OCUP = true; document.body.style.cursor = 'progress';
+  var conf = ''; // v2.32.1: nota já usada em outro pedido da mesma loja: o servidor pergunta e a página manda de novo se a pessoa confirmar
   return api(nome, dados).then(function (o) { if (o.estado) EST = o.estado; if (o.painel) PAINEL = guardaFotos(o.painel); if (o.franq) FRANQ = o.franq; render(); if (o.msg || msgOk) toast(o.msg || msgOk, 'ok'); return o; })
-    .catch(function (e) { toast(e.message, 'er'); }).then(function (o) { OCUP = false; document.body.style.cursor = ''; return o; });
+    .catch(function (e) { var m = String(e.message || ''); if (m.indexOf('CONFIRMA_NOTA|') == 0) { conf = m.slice(14); return; } toast(e.message, 'er'); })
+    .then(function (o) {
+      OCUP = false; document.body.style.cursor = '';
+      if (conf) { if (confirm(conf)) return acao(nome, Object.assign({}, dados, { confirmaNota: true }), msgOk); toast('Nada foi registrado. Confira o número da nota.', 'er'); return; }
+      return o;
+    });
 }
 
 // ---------- código da etiqueta (mesma tolerância do servidor e do CRM) ----------
@@ -1710,7 +1716,7 @@ function hFluxoForn(F) {
     else if (k == 'nota') { ds = esc(x.loja) + ' · pedido ' + esc(x.pedido) + ' · ' + pc(x.pecas) + atr(x, 'atrasada'); mu = 'fechado por ' + esc(x.por) + ' em ' + dt(x.desde) + ' ' + esc(x.desde.slice(11, 16)) + (x.dias ? ' · há ' + dd(x.dias) : '');
       var ab = FNOTA == x.mov, nx = (F.aguardandoNota || []).filter(function (n) { return n.mov == x.mov; })[0]; bot = '<button class="btn pq" data-fnver="' + esc(x.mov) + '">' + (ab ? 'Fechar' : 'Lista e baixa') + '</button>' + bSepCanc(F.id, x.mov, x.pedido, x.pecas) + bot; if (ab && nx) extra = hNotaBox(nx, F.id) + extra; }
     else { var it = FNIT[x.mov];
-      ds = 'Nota ' + esc(x.nf) + ' · ' + esc(x.loja) + (x.pedido ? ' · pedido ' + esc(x.pedido) : '') + ' · ' + pc(x.pecas) + (k == 'caminho' ? (x.semConferir ? ' <span class="pill av">entrada não conferida</span>' : ' <span class="pill">há ' + dd(x.dias) + ' sem entrada</span>' + (x.semSistema ? ' <span class="pill av">a loja não dá entrada de nota no sistema: confira pelo XML</span>' : '')) : (x.entrou != x.pecas ? ' <span class="pill av">entraram ' + x.entrou + '</span>' : ' <span class="pill ok">entrou</span>')) + pillXml(x.xml);
+      ds = 'Nota ' + esc(x.nf) + ' · ' + esc(x.loja) + (x.pedido ? ' · pedido ' + esc(x.pedido) : '') + ' · ' + pc(x.pecas) + (k == 'caminho' ? (x.semConferir ? ' <span class="pill av">entrada não conferida</span>' : ' <span class="pill">há ' + dd(x.dias) + ' sem entrada</span>' + (x.semSistema ? ' <span class="pill av">a loja não dá entrada de nota no sistema: confira pelo XML</span>' : '')) : (x.entrou != (x.pecasNota || x.pecas) ? ' <span class="pill av">entraram ' + x.entrou + '</span>' : ' <span class="pill ok">entrou</span>')) + (x.pedidosNota ? ' <span class="pill">a nota tem ' + x.pecasNota + ' peças, com os pedidos ' + x.pedidosNota.map(esc).join(' e ') + '</span>' : '') + pillXml(x.xml);
       mu = 'emitida em ' + dt(x.em) + ' · baixa por ' + esc(x.quem) + (k == 'caminho' ? ' · há ' + dd(x.dias) : ' · entrada na loja em ' + dt(x.entrada) + ' (' + dd(x.dias) + ' depois)');
       bot = '<button class="btn sec pq" data-fnit="' + esc(F.id) + '|' + esc(x.mov) + '">' + (it ? 'Fechar' : 'Itens') + '</button>' + bot;
       if (it) extra = (it === 1 ? '<div class="mu">Carregando…</div>' : '<div class="tabw"><table><tr><th>Produto</th><th>Cor</th><th>Tam.</th><th>Qtd</th></tr>' + it.map(function (y) { return '<tr><td>' + esc(y.ref + ' ' + y.descricao) + '</td><td>' + esc(y.cor) + '</td><td>' + esc(y.tamanho) + '</td><td>' + y.qtd + '</td></tr>'; }).join('') + '</table></div>') + extra; }
