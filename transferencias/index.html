@@ -38,6 +38,7 @@ main{padding:12px 12px 90px;max-width:760px;margin:0 auto}
 .fgrid a{color:inherit;text-decoration:none;font-size:12px;line-height:1.3}
 .fgrid .fph{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1;border-radius:8px;border:1px dashed var(--li);color:#888;font-size:11px;margin-bottom:3px}
 .fgrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--li);display:block;margin-bottom:3px}
+.flado{display:flex;align-items:center;gap:8px;width:100%;flex-wrap:wrap}.fgrid a.fdupla{grid-column:span 2}.fpar{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fpar>span{display:block;text-align:center;color:#666;font-size:11px}
 .item:first-of-type{border-top:0}
 .item .nm{flex:1;min-width:0}
 .item .ds{font-weight:600}
@@ -1119,15 +1120,16 @@ function fFotos(mid) {
   if (!FFOTOBUSCA[mid]) { FFOTOBUSCA[mid] = 1; fApi('fotos', { mov: mid }).then(function (o) { FFOTO[mid] = o.fotos || {}; lsSet('ff_' + mid, FFOTO[mid]); render(); }).catch(function () { }); }
   return FFOTO[mid];
 }
-function hFotoCor(mid, cor) {
-  var f = fFotos(mid)[cor], env = FFOTOENV[mid + '|' + cor];
-  return '<div class="fcor"><b>' + esc(cor) + '</b>'
-    + (f && f.mini ? '<img class="fmini" alt="foto" src="data:image/jpeg;base64,' + f.mini + '">' : '')
+// v2.32.6 (decisão dele, 09/12): em cada cor, "Frente" (a de antes) e "Costas", opcional, só quando o produto tiver
+function hFotoLado(mid, cor, lado) {
+  var f = fFotos(mid)[lado == 'costas' ? cor + '|costas' : cor], env = FFOTOENV[mid + '|' + cor + '|' + lado], nm = lado == 'costas' ? 'Costas' : 'Frente';
+  return '<span class="flado">' + (f && f.mini ? '<img class="fmini" alt="' + nm + '" src="data:image/jpeg;base64,' + f.mini + '">' : '')
     + (env ? '<span class="mu">enviando a foto…</span>'
-      : '<label class="btn sec pq">' + (f ? '📷 Trocar foto' : '📷 Foto') + '<input type="file" accept="image/*" capture="environment" data-ffoto="' + esc(cor) + '" style="display:none"></label>'
-        + (f ? '<span class="mu">foto de ' + dt(f.quando) + '</span>' : '<span class="mu">sem foto</span>'))
-    + '</div>';
+      : '<label class="btn sec pq">' + (f ? '📷 Trocar ' + nm.toLowerCase() : '📷 ' + nm) + '<input type="file" accept="image/*" capture="environment" data-ffoto="' + esc(cor) + '" data-flado="' + lado + '" style="display:none"></label>'
+        + (f ? '<span class="mu">' + nm.toLowerCase() + ' de ' + dt(f.quando) + '</span>' : '<span class="mu">' + (lado == 'costas' ? 'sem costas (só se tiver)' : 'sem foto') + '</span>'))
+    + '</span>';
 }
+function hFotoCor(mid, cor) { return '<div class="fcor"><b>' + esc(cor) + '</b>' + hFotoLado(mid, cor, 'frente') + hFotoLado(mid, cor, 'costas') + '</div>'; }
 function fComCores(g, mid, linha) { var ult = null; return g.map(function (it) { var h = it.cor != ult ? hFotoCor(mid, it.cor) : ''; ult = it.cor; return h + linha(it); }).join(''); }
 function fReduz(file, max, q) {
   return new Promise(function (ok, nao) {
@@ -1141,12 +1143,13 @@ function fReduz(file, max, q) {
     img.src = url;
   });
 }
-function fEnviaFoto(cor, file) {
-  var M = fAtivo('contagem'); if (!M || !file) return; var k = M.id + '|' + cor;
+function fEnviaFoto(cor, file, lado) {
+  lado = lado == 'costas' ? 'costas' : 'frente';
+  var M = fAtivo('contagem'); if (!M || !file) return; var k = M.id + '|' + cor + '|' + lado;
   FFOTOENV[k] = 1; render();
   Promise.all([fReduz(file, 1600, 0.8), fReduz(file, 160, 0.6)])
-    .then(function (r) { return fApi('foto', { mov: M.id, cor: cor, img: r[0], mini: r[1] }); })
-    .then(function (o) { var fs = fFotos(M.id); fs[cor] = o.foto; lsSet('ff_' + M.id, fs); toast(o.msg, 'ok'); })
+    .then(function (r) { return fApi('foto', { mov: M.id, cor: cor, lado: lado, img: r[0], mini: r[1] }); })
+    .then(function (o) { var fs = fFotos(M.id); fs[lado == 'costas' ? cor + '|costas' : cor] = o.foto; lsSet('ff_' + M.id, fs); toast(o.msg, 'ok'); })
     .catch(function (e) { toast('A foto não foi enviada: ' + e.message + ' Tente de novo.', 'er'); })
     .then(function () { delete FFOTOENV[k]; render(); });
 }
@@ -1554,7 +1557,7 @@ $('conteudo').addEventListener('click', function (e) {
 $('conteudo').addEventListener('change', function (e) {
   if (!EST || EST.modo != 'fornecedor') return; var t = e.target;
   if (t.dataset.fqtd) { var M = fAtivo('contagem'), x = fm(M.id), n = Math.max(0, parseInt(t.value, 10) || 0); if (n) x.q[t.dataset.fqtd] = n; else delete x.q[t.dataset.fqtd]; fmSet(M.id, x); render(); }
-  if (t.dataset.ffoto !== undefined && t.files && t.files[0]) { var arqF = t.files[0]; t.value = ''; fEnviaFoto(t.dataset.ffoto, arqF); } // v2.14
+  if (t.dataset.ffoto !== undefined && t.files && t.files[0]) { var arqF = t.files[0]; t.value = ''; fEnviaFoto(t.dataset.ffoto, arqF, t.dataset.flado); } // v2.14; v2.32.6: frente ou costas
   // v2.12: marcas do que fica pendente e a nota
   if (t.dataset.fpm || t.dataset.fpmot || t.dataset.fpmotx || t.dataset.fpnf) {
     var Ms = fpSep(FPV.ped), Ls = fpLinhas(FPV.ped); if (!Ms || !Ls) return; var xs = fm(Ms.id);
@@ -1605,7 +1608,7 @@ function hFichaForn(F) {
     + (cores.length > 1 ? '<tr><th>Total</th>' + tams.map(function (t) { return '<th>' + (tt[t] === undefined ? '—' : tt[t]) + '</th>'; }).join('') + '<th>' + S.total + '</th></tr>' : '') + '</table></div>'
     + hDispRef(S)
     + '<div class="mu" style="margin-top:6px"><b>Total da referência: ' + S.total + (S.total == 1 ? ' peça' : ' peças') + '.</b> Desde a contagem: entradas ' + en + ' · saídas ' + sa + ' · devoluções ' + dv + '. Saldo do estoque da ' + esc(F.nome) + ', não das lojas.</div>'
-    + (fotos.length ? '<div class="mu">' + fotos.map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank">ver a foto' + (x.cor ? ' (' + esc(x.cor) + ')' : '') + '</a>'; }).join(' · ') + '</div>' : '')
+    + (fotos.length ? '<div class="mu">' + fotosPorCor(fotos).map(function (g) { var x = g.frente || g.costas; return !g.costas ? '<a href="' + esc(x.url) + '" target="_blank">ver a foto' + (x.cor ? ' (' + esc(x.cor) + ')' : '') + '</a>' : [['frente', g.frente], ['costas', g.costas]].filter(function (p) { return p[1]; }).map(function (p) { return '<a href="' + esc(p[1].url) + '" target="_blank">' + p[0] + ' (' + esc(p[1].cor) + ')</a>'; }).join(' · '); }).join(' · ') + '</div>' : '')
     + (S.historico.length ? '<details><summary>Movimentos dos últimos 30 dias (' + S.historico.length + ')</summary><div class="tabw"><table><tr><th>Data</th><th>Movimento</th><th>Cor · tam.</th><th>Qtd</th></tr>' + S.historico.map(function (m) {
       return '<tr><td>' + dt(m.quando) + '</td><td>' + esc(m.rotulo) + (m.nf ? ' · NF ' + esc(m.nf) : '') + (m.destino ? ' · ' + esc(m.destino) : '') + (m.estornado ? ' <span class="pill av">estornado</span>' : '') + '</td><td>' + esc(m.cor + ' ' + m.tamanho) + '</td><td>' + (m.tipo == 'contagem' ? '= ' : (m.qtd > 0 ? '+' : '')) + m.qtd + '</td></tr>'; }).join('') + '</table></div></details>' : '')
     + '<div class="lin">' + fecha + '</div></div>';
@@ -1815,10 +1818,20 @@ var FMINI = {}, FMPEND = {}, FVIS = {}, FMFILA = {}, FOBS = null, FVIS_PASSO = 4
 function hFotosF(F) {
   // chave "Fotos da MX: todas, em blocos" desligada: exatamente a lista da v2.28.1 (até 60 fotos de 30 dias, miniatura nas que vierem com ela)
   if (F.fotosTodas === false) return '<details' + (DOB['fotos|' + F.id] ? ' open' : '') + ' data-dob="fotos|' + esc(F.id) + '"><summary>Fotos tiradas na contagem (30 dias): ' + F.fotos.length + '</summary><div class="mu">Toque na foto para ver o saldo da referência.</div><div class="fgrid">' + F.fotos.map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank" data-fficha="' + esc(F.id) + '|' + esc(x.ref) + '">' + (x.mini ? '<img alt="" src="data:image/jpeg;base64,' + x.mini + '">' : '') + '<b>' + esc(x.ref) + '</b> ' + esc(x.cor) + '<br><span class="mu">' + esc(x.quem) + ' · ' + dt(x.quando) + '</span></a>'; }).join('') + '</div></details>';
-  var n = FVIS[F.id] || FVIS_PASSO, l = F.fotos.slice(0, n);
-  return '<details' + (DOB['fotos|' + F.id] ? ' open' : '') + ' data-dob="fotos|' + esc(F.id) + '"><summary>Fotos tiradas na contagem: ' + F.fotos.length + '</summary><div class="mu">Toque na foto para ver o saldo da referência. A mais nova primeiro.</div><div class="fgrid">'
-    + l.map(function (x) { var mi = x.linha ? FMINI[x.linha] : (x.mini || ''); return '<a href="' + esc(x.url) + '" target="_blank" data-fficha="' + esc(F.id) + '|' + esc(x.ref) + '"' + (x.linha ? ' data-flin="' + x.linha + '" data-fforn="' + esc(F.id) + '"' : '') + '>' + (mi ? '<img alt="" src="data:image/jpeg;base64,' + mi + '">' : '<span class="fph">' + (mi === '' ? 'sem miniatura' : 'carregando…') + '</span>') + '<b>' + esc(x.ref) + '</b> ' + esc(x.cor) + '<br><span class="mu">' + esc(x.quem) + ' · ' + dt(x.quando) + '</span></a>'; }).join('')
-    + '</div>' + (n < F.fotos.length ? '<div class="lin"><button class="btn sec" data-fmais="' + esc(F.id) + '">Ver mais (' + n + ' de ' + F.fotos.length + ')</button></div>' : '') + '</details>';
+  // v2.32.6: frente e costas da mesma cor num cartão só, as duas miniaturas lado a lado (a mais nova das duas define a ordem)
+  var gs = fotosPorCor(F.fotos), n = FVIS[F.id] || FVIS_PASSO, l = gs.slice(0, n);
+  var img = function (x) { var mi = x.linha ? FMINI[x.linha] : (x.mini || ''); return mi ? '<img alt="" src="data:image/jpeg;base64,' + mi + '">' : '<span class="fph">' + (mi === '' ? 'sem miniatura' : 'carregando…') + '</span>'; };
+  var lin = function (x) { return x.linha ? ' data-flin="' + x.linha + '" data-fforn="' + esc(F.id) + '"' : ''; };
+  return '<details' + (DOB['fotos|' + F.id] ? ' open' : '') + ' data-dob="fotos|' + esc(F.id) + '"><summary>Fotos tiradas na contagem: ' + gs.length + '</summary><div class="mu">Toque na foto para ver o saldo da referência. A mais nova primeiro.</div><div class="fgrid">'
+    + l.map(function (g) { var x = g.frente || g.costas;
+      if (!g.costas) return '<a href="' + esc(x.url) + '" target="_blank" data-fficha="' + esc(F.id) + '|' + esc(x.ref) + '"' + lin(x) + '>' + img(x) + '<b>' + esc(x.ref) + '</b> ' + esc(x.cor) + '<br><span class="mu">' + esc(x.quem) + ' · ' + dt(x.quando) + '</span></a>';
+      return '<a class="fdupla" href="' + esc(x.url) + '" target="_blank" data-fficha="' + esc(F.id) + '|' + esc(x.ref) + '"><span class="fpar">' + [['frente', g.frente], ['costas', g.costas]].map(function (p) { return '<span' + (p[1] ? lin(p[1]) : '') + '>' + (p[1] ? img(p[1]) : '<span class="fph">sem foto</span>') + p[0] + '</span>'; }).join('') + '</span><b>' + esc(x.ref) + '</b> ' + esc(x.cor) + '<br><span class="mu">' + esc(g.quem) + ' · ' + dt(g.quando) + '</span></a>'; }).join('')
+    + '</div>' + (n < gs.length ? '<div class="lin"><button class="btn sec" data-fmais="' + esc(F.id) + '">Ver mais (' + n + ' de ' + gs.length + ')</button></div>' : '') + '</details>';
+}
+function fotosPorCor(fs) { // a lista já vem da mais nova para a mais velha
+  var o = [], ix = {};
+  (fs || []).forEach(function (x) { var k = x.ref + '|' + x.cor, g = ix[k]; if (!g) { g = ix[k] = { quando: x.quando, quem: x.quem }; o.push(g); } g[x.lado == 'costas' ? 'costas' : 'frente'] = g[x.lado == 'costas' ? 'costas' : 'frente'] || x; });
+  return o;
 }
 function fotosObserva() {
   var ts = document.querySelectorAll('[data-flin]'); if (!ts.length) return;
@@ -2456,6 +2469,8 @@ carrega();
 // servidor, confGrade). Peça de referência que não está na nota: bipada na lista, abre a contagem dela. Só envia com todas as
 // referências da nota registradas.
 var CHEG = null, CONF = null, CGRADE = {};
+// v2.32.6: conferência devolvida pelo Raphael para recontar (a nota toda ou só algumas referências)
+function devTxt(d) { return d ? '<div class="aviso er"><b>Devolvida para recontar' + (d.todas ? ': a nota toda' : ': ' + (d.refs.length == 1 ? 'ref ' : 'refs ') + d.refs.map(esc).join(', ')) + '.</b> ' + (d.todas ? 'Conte e bipe todas as referências de novo.' : 'As outras referências já estão registradas como foram enviadas: conte e bipe só ' + (d.refs.length == 1 ? 'esta' : 'estas') + ', depois envie.') + (d.motivo ? '<br>Motivo: ' + esc(d.motivo) : '') + '</div>' : ''; }
 function confVazia(n) { return { v: 2, nota: n.numero, ref: '', fis: {}, eti: {}, outros: {}, regs: {}, extras: [], semCad: {}, defeitos: [], defNovo: null, add: {}, abrirAdd: '', base: '', sujo: false }; }
 function confDoSalvo(n, pc) { return { v: 2, nota: n.numero, ref: '', fis: pc.fis || {}, eti: pc.eti || {}, outros: pc.outros || {}, regs: pc.regs || {}, extras: pc.extras || [], semCad: {}, defeitos: pc.defeitos || [], fotosVelhas: pc.fotosVelhas || {}, defNovo: null, add: pc.add || {}, abrirAdd: '', base: pc.quando, sujo: false, velho: pc.velho }; }
 // v2.32.3: linha da nota que antes não tinha o nosso código e agora tem (única cor do tamanho no cadastro): o contado e o
@@ -2472,6 +2487,7 @@ function confNova0(n) {
   var loc = lsGet('conf_' + EST.loja + '_' + n.numero), pc = n.parcial;
   if (loc && loc.v != 2) loc = null; // marcado do jeito antigo (v2.30 e v2.31): não serve para a contagem cega
   if (!pc) return loc ? Object.assign(loc, { ref: '' }) : confVazia(n);
+  if (n.devolvida && (!loc || loc.base != pc.quando)) return confDoSalvo(n, pc); // v2.32.6: devolvida, vale o que o Raphael devolveu
   if (!loc || (!loc.sujo && loc.base != pc.quando)) return confDoSalvo(n, pc);
   if (loc.base == pc.quando) return Object.assign(loc, { ref: '', fotosVelhas: pc.fotosVelhas || {} }); // este aparelho continua do salvo, com o que fez depois
   return confirm('Esta nota foi salva em ' + dt(pc.quando) + ' ' + String(pc.quando).slice(11, 16) + ' (' + pc.quem + '). Este aparelho tem contagem que não foi salva.\n\nOK = continuar do salvo. Cancelar = continuar com o deste aparelho.') ? confDoSalvo(n, pc) : Object.assign(loc, { ref: '', fotosVelhas: pc.fotosVelhas || {} });
@@ -2535,8 +2551,8 @@ function hChegar() {
   if (!CHEG.length) return h + '<div class="vazio">Nenhuma nota a chegar.</div></div>';
   return h + CHEG.map(function (x) {
     var rs = refsDaNota(x);
-    return '<div class="item"><div class="nm"><div class="ds">NF ' + esc(x.numero) + ' · ' + esc(x.fornecedor) + ' · ' + rs.length + (rs.length == 1 ? ' referência' : ' referências') + '</div><div class="mu">Emitida em ' + dt(x.emissao) + ' (há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') + ')' + (x.conferida ? ' · <b>conferência enviada em ' + dt(x.conferida.quando) + '</b>' : '') + (x.parcial ? ' · <b>salva no meio em ' + dt(x.parcial.quando) + ' ' + esc(String(x.parcial.quando).slice(11, 16)) + '</b> (' + esc(x.parcial.quem) + ')' : '') + '</div>'
-      + '<div class="lin"><button class="btn pq" data-confabre="' + esc(x.numero) + '">' + (x.parcial ? 'Continuar a conferência' : x.conferida ? 'Conferir de novo' : 'Conferir o que chegou') + '</button>' + (x.conferida && x.conferida.email ? ' <button class="btn sec pq" data-confresumo="' + esc(x.numero) + '">Resumo para copiar</button>' : '') + '</div></div></div>';
+    return '<div class="item"><div class="nm"><div class="ds">NF ' + esc(x.numero) + ' · ' + esc(x.fornecedor) + ' · ' + rs.length + (rs.length == 1 ? ' referência' : ' referências') + '</div><div class="mu">Emitida em ' + dt(x.emissao) + ' (há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') + ')' + (x.conferida ? ' · <b>conferência enviada em ' + dt(x.conferida.quando) + '</b>' : '') + (x.parcial && !x.devolvida ? ' · <b>salva no meio em ' + dt(x.parcial.quando) + ' ' + esc(String(x.parcial.quando).slice(11, 16)) + '</b> (' + esc(x.parcial.quem) + ')' : '') + '</div>' + devTxt(x.devolvida)
+      + '<div class="lin"><button class="btn pq" data-confabre="' + esc(x.numero) + '">' + (x.devolvida ? 'Recontar' : x.parcial ? 'Continuar a conferência' : x.conferida ? 'Conferir de novo' : 'Conferir o que chegou') + '</button>' + (x.conferida && x.conferida.email ? ' <button class="btn sec pq" data-confresumo="' + esc(x.numero) + '">Resumo para copiar</button>' : '') + '</div></div></div>';
   }).join('') + '</div>';
 }
 function hBipConf(ph, cam) { return '<div class="lin"><button class="btn" data-confcam="1">📷 ' + cam + '</button></div><div class="lin"><input id="confcod" inputmode="numeric" placeholder="' + ph + '" autocomplete="off"></div>'; }
@@ -2549,6 +2565,7 @@ function hConferir(n) {
     api('confGrade', { nota: n.numero }).then(function (o) { CGRADE[n.numero] = o.grade || {}; render(); }).catch(function (e) { toast(e.message, 'er'); CONF = null; render(); });
     return h + '<div class="mu">Carregando as referências…</div></div>';
   }
+  h += hPendOutro(n); // v2.32.6: o aviso de etiqueta de outro fornecedor fica na tela até a loja responder, na lista ou na referência
   if (CONF.ref) {
     var r = confRef(n, CONF.ref);
     if (r) return h + hConfRef(n, r) + '</div>';
@@ -2556,12 +2573,12 @@ function hConferir(n) {
   }
   var R = confRefs(n), feitas = R.filter(function (x) { return x.passo == 'fim'; }).length, faltam = R.filter(function (x) { return x.passo != 'fim'; });
   h += '<div class="lin" style="margin-top:0"><button class="btn sec pq" data-confvolta="1">← Voltar às notas</button></div><h2>Conferir a NF ' + esc(n.numero) + ' · ' + esc(n.fornecedor) + '</h2>'
-    + (CONF.velho ? '<div class="aviso av">A conferência salva antes era do jeito antigo e não vale para esta: conte de novo cada referência.</div>' : '')
+    + (CONF.velho ? '<div class="aviso av">A conferência salva antes era do jeito antigo e não vale para esta: conte de novo cada referência.</div>' : '') + devTxt(n.devolvida)
     + '<div class="mu">Ao lado de cada referência, quantas peças a nota diz que vêm. Cada referência é contada como na aba Contar: <b>1)</b> conte pela peça, olhando a cor e o tamanho da roupa, sem bipar; <b>2)</b> bipe a etiqueta de cada peça; o que não bater volta para uma recontagem. Escolha a referência que vai contar agora. Chegou peça de referência que não está na lista? Bipe aqui: o app abre a contagem dela.</div>'
     + hBipConf('ou digite o código e Enter', 'Bipar etiqueta para abrir a referência')
     + '<div class="mu" style="margin-top:6px">' + R.length + ' referência(s) · contagem registrada em ' + feitas + '</div>'
     + R.map(function (x) {
-      return '<div class="item" data-confref-item="' + esc(x.ref) + '"><div class="nm"><div class="ds">' + esc(x.ref) + ' ' + esc(x.descricao) + (x.fora ? ' <span class="pill av">não está na nota</span>' : '') + '</div><div class="nnota">' + (x.fora ? 'Não veio na nota' : 'Na nota: <b>' + x.notaT + (x.notaT == 1 ? ' peça' : ' peças') + '</b>') + (x.passo ? ' · contadas <b>' + x.fisT + '</b>' + difTxt(x.fisT, x.notaT) : '') + '</div><div class="mu">' + (x.sit[1] ? '<span class="pill ' + x.sit[1] + '">' + esc(x.sit[0]) + '</span>' : esc(x.sit[0])) + (x.passo && x.passo != 1 ? ' · etiquetas ' + x.etiT : '') + '</div>'
+      return '<div class="item" data-confref-item="' + esc(x.ref) + '"><div class="nm"><div class="ds">' + esc(x.ref) + ' ' + esc(x.descricao) + (x.fora ? ' <span class="pill av">não está na nota</span>' : '') + (n.devolvida && x.passo != 'fim' && (n.devolvida.todas || n.devolvida.refs.indexOf(x.ref) >= 0) ? ' <span class="pill er">recontar</span>' : '') + '</div><div class="nnota">' + (x.fora ? 'Não veio na nota' : 'Na nota: <b>' + x.notaT + (x.notaT == 1 ? ' peça' : ' peças') + '</b>') + (x.passo ? ' · contadas <b>' + x.fisT + '</b>' + difTxt(x.fisT, x.notaT) : '') + '</div><div class="mu">' + (x.sit[1] ? '<span class="pill ' + x.sit[1] + '">' + esc(x.sit[0]) + '</span>' : esc(x.sit[0])) + (x.passo && x.passo != 1 ? ' · etiquetas ' + x.etiT : '') + '</div>'
         + '<div class="lin"><button class="btn ' + (x.passo ? 'sec ' : '') + 'pq" data-confref="' + esc(x.ref) + '">' + (x.passo == 'fim' ? 'Ver' : x.passo ? 'Continuar' : 'Contar esta referência') + '</button></div></div></div>';
     }).join('');
   h += hDefeitos(n, R, faltam);
@@ -2663,8 +2680,17 @@ function hConfRef(n, R) {
 }
 // A etiqueta bipada: na tela da lista abre a referência (no passo 1 não conta); no passo 2 e na recontagem conta, como lidoContar.
 function avisoBip(t, sub, tipo) { if (SCAN) fb(t, sub, tipo); else toast(t + (sub ? ': ' + sub : ''), tipo == 'ok' ? 'ok' : 'er'); }
+function outroForn(n, p) { var a = String(n.forn_codigo || '').replace(/^0+/, ''), b = String(p.fornecedor || '').replace(/^0+/, ''); return !!(a && b && a != b); }
+function hPendOutro(n) {
+  var x = CONF.pendOutro; if (!x) return '';
+  var p = x.p || {};
+  return '<div class="aviso er" id="cfpend"><b>ETIQUETA DE OUTRO FORNECEDOR.</b> A etiqueta ' + esc(x.cod) + ' é de ' + esc(p.ref + ' ' + p.descricao + ' ' + p.cor + ' ' + p.tamanho) + ', do fornecedor <b>' + esc(p.fornecedor_nome || p.fornecedor) + '</b>, não da ' + esc(n.forn_nome || n.fornecedor) + '. Tem certeza que esta peça veio nesta nota?'
+    + (x.abre ? ' <span class="mu">(Sim abre a contagem da referência ' + esc(x.abre.ref) + ', que não está na nota.)</span>' : ' <span class="mu">(bipada na referência ' + esc(x.ref) + ')</span>')
+    + '<div class="lin"><button class="btn" data-cfoutrosim="1">Sim, registrar</button><button class="btn sec" data-cfoutronao="1">Não, descartar</button></div></div>';
+}
 function lidoConf(code) {
   var n = chegNota(); if (!n || !confGradeDe(n)) return;
+  if (CONF.pendOutro) { bip(false); avisoBip('RESPONDA O AVISO', 'Etiqueta de outro fornecedor: toque em "Sim, registrar" ou "Não, descartar".', 'er'); return; } // v2.32.6
   if (!CONF.ref && CONF.defNovo && !CONF.defNovo.k) return lidoDefeito(n, code);
   var R = CONF.ref ? confRef(n, CONF.ref) : null;
   if (R && (R.passo == 2 || R.passo == 3)) {
@@ -2676,6 +2702,9 @@ function lidoConf(code) {
         if (o.erro) { avisoBip('NÃO CONSEGUI CONFERIR', 'Bipe de novo: a etiqueta não foi registrada.', 'er'); return; }
         if (!o.achou) { avisoBip('CÓDIGO SEM CADASTRO', 'Não entra na conferência. Bipe de novo; se repetir, confira a etiqueta.', 'er'); return; }
         if (!CONF || CONF.ref != ref0) return;
+        // v2.32.6 (pedido dele, 09/12: "deveria ter uma mensagem indicando que ele não é daquele fornecedor e se tem certeza que isso
+        // está certo"): etiqueta de outro fornecedor não entra direto; aparece o aviso e a loja escolhe registrar ou descartar.
+        if (outroForn(n, o)) { fechaScanner(); bip(false); CONF.pendOutro = { ref: ref0, cod: String(code).replace(/\D/g, ''), p: o }; confSalva(); render(); var po = document.getElementById('cfpend'); po && po.scrollIntoView({ block: 'center' }); return; }
         (CONF.outros[ref0] = CONF.outros[ref0] || []).push(String(code).replace(/\D/g, '')); avisoBip('ETIQUETA DE OUTRO PRODUTO', 'Registrada. Pode ser etiqueta trocada: separe a peça.', 'av');
         confSalva(); if (!SCAN) { render(); var i = $('confcod'); i && i.focus(); }
       });
@@ -2689,16 +2718,30 @@ function lidoConf(code) {
   fechaScanner();
   api('confGrade', { nota: n.numero, codigo: code }).then(function (o) {
     if (!o.achou) { var c = String(code).replace(/\D/g, '') || String(code); bip(false); toast('CÓDIGO SEM CADASTRO: ' + c + ' não entra na conferência. Bipe de novo; se repetir, confira a etiqueta.', 'er'); return; } // v2.32.2: recusa, não registra
+    if (!o.naNota && o.produto && outroForn(n, o.produto)) { bip(false); CONF.pendOutro = { cod: String(code).replace(/\D/g, ''), p: o.produto, abre: { ref: o.ref, grade: o.grade } }; confSalva(); render(); window.scrollTo(0, 0); return; } // v2.32.6
+    confAbreFora(n, o);
+  }).catch(function (e) { toast(e.message, 'er'); });
+}
+function confAbreFora(n, o) { // abre a referência bipada na lista (da nota ou fora dela)
+  var G = confGradeDe(n);
+  {
     Object.keys(o.grade).forEach(function (r) { G[r] = o.grade[r]; });
     if (!o.naNota && CONF.extras.indexOf(o.ref) < 0) CONF.extras.push(o.ref);
     CONF.ref = o.ref; if (!CONF.regs[o.ref]) CONF.regs[o.ref] = { passo: 1 }; bip(true);
     if (!o.naNota) toast('A referência ' + o.ref + ' não está na nota: conte e bipe como as outras.', 'ok');
     confSalva(); render(); window.scrollTo(0, 0);
-  }).catch(function (e) { toast(e.message, 'er'); });
+  }
 }
 function confDados(n) { return { nota: n.numero, fis: CONF.fis, eti: CONF.eti, outros: CONF.outros, regs: CONF.regs, extras: CONF.extras, semCad: CONF.semCad, defeitos: CONF.defeitos, fotosVelhas: CONF.fotosVelhas || {}, add: CONF.add }; }
 $('conteudo').addEventListener('click', function (e) {
-  var b = e.target.closest('[data-confabre],[data-confvolta],[data-confresumo],[data-confresumofecha],[data-confcopia],[data-confcod],[data-confcam],[data-confenvia],[data-confref],[data-confrefvolta],[data-confsalva],[data-cfp],[data-cfm],[data-cfmb],[data-cfmo],[data-cffim],[data-cfvolta],[data-cfreg],[data-cfreabre],[data-cfdenovo],[data-cfaddabre],[data-cfadd],[data-cfaddfecha],[data-cfdefnovo],[data-cfdefcancela],[data-cfdefrefaz],[data-cfdefsalva],[data-cfdefapaga]'); if (!b || !EST || !CHEG) return; var d = b.dataset;
+  var b = e.target.closest('[data-confabre],[data-confvolta],[data-confresumo],[data-confresumofecha],[data-confcopia],[data-confcod],[data-confcam],[data-confenvia],[data-confref],[data-confrefvolta],[data-confsalva],[data-cfp],[data-cfm],[data-cfmb],[data-cfmo],[data-cffim],[data-cfvolta],[data-cfreg],[data-cfreabre],[data-cfdenovo],[data-cfaddabre],[data-cfadd],[data-cfaddfecha],[data-cfdefnovo],[data-cfdefcancela],[data-cfdefrefaz],[data-cfdefsalva],[data-cfdefapaga],[data-cfoutrosim],[data-cfoutronao]'); if (!b || !EST || !CHEG) return; var d = b.dataset;
+  if ((d.cfoutrosim || d.cfoutronao) && CONF && CONF.pendOutro) { // v2.32.6
+    var po = CONF.pendOutro; CONF.pendOutro = null;
+    if (d.cfoutronao) toast('Descartada: a etiqueta ' + po.cod + ' não entrou na conferência.', 'ok');
+    else if (po.abre) return confAbreFora(chegNota(), { ref: po.abre.ref, grade: po.abre.grade, naNota: false });
+    else { (CONF.outros[po.ref] = CONF.outros[po.ref] || []).push(po.cod); toast('Registrada como etiqueta de outro produto. Separe a peça.', 'ok'); }
+    confSalva(); render(); return;
+  }
   if (d.confabre) { CONF = confNova(CHEG.filter(function (n) { return n.numero == d.confabre; })[0]); render(); window.scrollTo(0, 0); return; }
   if (d.confvolta) { CONF = null; render(); return; }
   if (d.confresumo) { RESUMO_NOTA = d.confresumo; render(); window.scrollTo(0, 0); return; }
@@ -2780,6 +2823,7 @@ function hNotaPainel(p) {
     return '<tr><td>' + i.n + '</td><td>' + esc(i.ref) + ' ' + esc(i.descricao) + '</td><td>' + esc(i.cor_nota) + ' · ' + esc(i.tam) + '</td><td>' + i.qtd + '</td><td>' + esc((COMO_TXT[i.como] || [i.como])[0]) + '</td><td>' + (op.length ? '<select style="max-width:240px" data-dpsel="' + esc(i.ref) + '|' + esc(i.cor_nota) + '"><option value="">escolha…</option>' + op.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select> <button class="btn pq" data-dpgrava="' + esc(i.ref) + '|' + esc(i.cor_nota) + '">Gravar</button>' : '—') + '</td></tr>';
   }).join('') + '</table></div>';
   if (NOTAP.conferencia) h += '<div class="aviso ' + (/Chegou tudo certo/.test(NOTAP.conferencia.resumo) ? 'ok' : 'av') + '"><b>Conferência da loja em ' + dt(NOTAP.conferencia.quando) + '</b> (' + esc(NOTAP.conferencia.quem) + '): ' + esc(NOTAP.conferencia.resumo) + confFotosLinks(NOTAP.conferencia.fotos) + '</div>';
+  h += hDevolve(NOTAP); // v2.32.6
   var b = NOTAP.bip;
   if (b && b.pecas_bipadas) h += '<div class="mu" style="margin-top:8px"><b>O que o fornecedor bipou × a nota:</b> bipou ' + b.pecas_bipadas + ' de ' + b.pecas_nota + ' peças (' + b.pct_bipado + '%) · iguais ' + b.iguais + ' · só na nota ' + b.so_nota + ' · bipado e fora da nota ' + b.so_bip + '</div>'
     + '<details><summary>Código a código (' + b.linhas.length + ')</summary><div class="tabw"><table><tr><th>Código</th><th>Produto</th><th>Bipado</th><th>Na nota</th><th>Dif.</th></tr>' + b.linhas.map(function (x) { return '<tr><td>' + esc(x.sku) + '</td><td>' + esc(x.ref) + ' ' + esc(x.descricao) + ' ' + esc(x.cor) + ' ' + esc(x.tamanho) + '</td><td>' + x.bip + '</td><td>' + x.nota + '</td><td>' + (x.dif ? (x.dif > 0 ? '+' : '') + x.dif : '=') + '</td></tr>'; }).join('') + '</table></div></details>';
@@ -2789,6 +2833,29 @@ function hNotaPainel(p) {
     + '<div class="tabw"><table><tr><th>Item</th><th>Na nota</th><th>Cor · tam. na nota</th><th>Qtd</th><th>Nosso código</th><th>Nossa cor</th><th>Como casou</th></tr>' + its.map(function (i) { var c = COMO_TXT[i.como] || [i.como, '']; return '<tr><td>' + i.n + '</td><td>' + esc(i.cprod) + ' ' + esc(i.xprod) + '</td><td>' + esc(i.cor_nota) + ' · ' + esc(i.tam) + (i.depara ? ' <span class="mu">(lida como ' + esc(i.depara) + ')</span>' : '') + '</td><td>' + i.qtd + '</td><td>' + (i.sku ? '<b>' + esc(i.sku) + '</b> ' + esc(i.descricao) : '—') + '</td><td>' + esc(i.cor) + '</td><td><span class="pill ' + c[1] + '">' + esc(c[0]) + '</span></td></tr>'; }).join('') + '</table></div></details>';
   return h + '</div>';
 }
+// v2.32.6: devolver a conferência para a loja recontar: a nota toda ou só as referências marcadas, com o motivo
+var DEVT = 'refs';
+function hDevolve(N) {
+  if (!N.conferencia) return '';
+  var d = N.devolvida, q = function (x) { return dt(x) + ' ' + esc(String(x).slice(11, 16)); };
+  if (d) return '<div class="aviso av"><b>Devolvida para a loja recontar em ' + q(d.quando) + ':</b> ' + (d.todas ? 'a nota toda' : (d.refs.length == 1 ? 'ref ' : 'refs ') + d.refs.map(esc).join(', ')) + '. Motivo: ' + esc(d.motivo) + '. Esperando a loja enviar de novo.</div>';
+  if (N.parcial) return '<div class="mu" style="margin-top:6px">A loja começou outra conferência desta nota (salva em ' + q(N.parcial.quando) + '). Para devolver, espere ela enviar.</div>';
+  if (!(N.conferencia.refs || []).length) return '';
+  return '<details id="devolve" style="margin-top:8px"><summary><b>Devolver para a loja recontar</b></summary><div class="mu">A loja recebe a nota de volta em "A chegar". As referências que não voltarem ficam registradas como ela enviou; as que voltarem ficam zeradas para contar e bipar de novo. Quando ela enviar, a conferência nova passa a valer e a de agora fica na planilha.</div>'
+    + '<div class="lin" style="flex-wrap:wrap"><label style="display:flex;align-items:center;gap:6px"><input type="radio" style="width:auto" name="devt" value="refs"' + (DEVT == 'refs' ? ' checked' : '') + '> Só as referências marcadas</label><label style="display:flex;align-items:center;gap:6px"><input type="radio" style="width:auto" name="devt" value="todas"' + (DEVT == 'todas' ? ' checked' : '') + '> A nota toda</label></div>'
+    + (DEVT == 'refs' ? '<div class="lin" style="flex-wrap:wrap">' + N.conferencia.refs.map(function (r) { return '<label style="min-width:90px;display:flex;align-items:center;gap:6px"><input type="checkbox" style="width:auto" data-devref="' + esc(r) + '"> ' + esc(r) + '</label>'; }).join('') + '</div>' : '')
+    + '<label>Motivo (a loja vê)</label><textarea id="devmot" rows="2" style="width:100%;box-sizing:border-box" placeholder="ex.: etiqueta 03875009024 é de outro fornecedor; conte a 15760 de novo"></textarea>'
+    + '<div class="lin"><button class="btn" data-devolve="' + esc(N.numero) + '">Devolver para recontar</button></div></details>';
+}
+$('conteudo').addEventListener('change', function (e) { if (e.target.name != 'devt') return; var m = ($('devmot') || {}).value || ''; DEVT = e.target.value; render(); var d = $('devolve'); if (d) { d.open = true; $('devmot').value = m; } });
+$('conteudo').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-devolve]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
+  var refs = Array.prototype.map.call(document.querySelectorAll('[data-devref]:checked'), function (x) { return x.dataset.devref; }), mot = (($('devmot') || {}).value || '').trim();
+  if (DEVT == 'refs' && !refs.length) { toast('Marque ao menos uma referência, ou escolha "A nota toda".', 'er'); return; }
+  if (!mot) { toast('Escreva o motivo: a loja vê o que você escrever.', 'er'); return; }
+  if (!confirm('Devolver a NF ' + b.dataset.devolve + ' para a loja recontar ' + (DEVT == 'todas' ? 'a nota toda' : (refs.length == 1 ? 'a ref ' : 'as refs ') + refs.join(', ')) + '?')) return;
+  api('devolveConf', { numero: b.dataset.devolve, todas: DEVT == 'todas', refs: DEVT == 'todas' ? [] : refs, motivo: mot }).then(function (o) { NOTAP = o.nota; DEVT = 'refs'; toast(o.msg, 'ok'); render(); var c = $('notap'); c && c.scrollIntoView(); }).catch(function (er) { toast(er.message, 'er'); });
+});
 function notaAbre(num) { api('nota', { numero: num }).then(function (o) { NOTAP = o.nota; render(); var c = $('notap'); c && c.scrollIntoView(); }).catch(function (e) { toast(e.message, 'er'); }); }
 $('conteudo').addEventListener('click', function (e) {
   var b = e.target.closest('[data-notaver],[data-dpgrava]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
