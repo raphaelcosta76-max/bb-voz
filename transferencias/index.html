@@ -657,7 +657,7 @@ function pContagens(p) { return hAbrirContagem(p) + hContagens(p) + hAcomp(p); }
 function pMx(p) {
   var h = '';
   (p.fornecedores || []).forEach(function (F) { h += (F.fluxoPed ? hFluxoForn(F) : F.etapas ? hEtapasForn(F.etapas, { nome: F.nome, forn: F.id, notas: F.aguardandoNota }) : '') + hTarefasForn(F.tarefas, { titulo: F.nome + ': outras pendências', forn: F.id }); });
-  return h + hFornPainel(p) + hColecao(p) + hReposicao(p); // v2.28; v2.32.7: a nota pelo número foi para a aba Conferência de notas
+  return h + hFornPainel(p) + hColecao(p) + hReposicao(p) + hPedidoAuto(p); // v2.33: teste do pedido automático; v2.28; v2.32.7: a nota pelo número foi para a aba Conferência de notas
 }
 // 6. Cobrar e pagar: divergências (cobrança à Alterdata) e fretes
 function pCobrar(p) {
@@ -1914,7 +1914,7 @@ function hReposicao(p) {
     }).join('') + '</table></div>';
   if (GPREV) {
     var v = GPREV.v;
-    h += '<div class="item" style="display:block">' + (!v ? '<div class="mu">Lendo ' + esc(GPREV.arquivo) + '…</div>' : '<b>Prévia: ' + esc(v.loja) + ' · ' + esc(GPREV.arquivo) + '</b>'
+    h += '<div class="item" style="display:block">' + (!v ? '<div class="mu">Lendo ' + esc(GPREV.arquivo) + '…</div>' : '<b>Prévia: ' + esc(v.loja) + ' · ' + esc(GPREV.arquivo) + '</b>' + (GPREV.coluna ? '<div class="mu">Coluna lida: <b>' + esc(GPREV.coluna) + '</b></div>' : '')
       + '<div class="mu">' + v.linhas + ' linhas lidas · ' + v.ok + ' certas · ' + v.problemas.length + ' com problema</div>'
       + '<div class="mu">Hoje: ' + v.codigos_antes + ' códigos, ' + v.pecas_antes + ' peças → depois: <b>' + v.codigos_depois + ' códigos, ' + v.pecas_depois + ' peças</b></div>'
       + '<div class="mu">Entram ' + v.n_entram + ' · saem ' + v.n_saem + ' · mudam ' + v.n_mudam + '</div>'
@@ -1945,17 +1945,27 @@ function hReposicao(p) {
   return h + '</div>';
 }
 // Mínimo do arquivo: aba com o nome da loja, senão a primeira com cabeçalho Referência, Cor, Tamanho e Mínimo (ou Código e Mínimo).
-function minimosDasLinhas(L) {
-  var hi = -1, cab = [];
-  for (var i = 0; i < Math.min(L.length, 20); i++) { var r = (L[i] || []).map(nrm); if (r.indexOf('minimo') >= 0 && (r.indexOf('referencia') >= 0 || r.indexOf('codigo') >= 0)) { hi = i; cab = r; break; } }
+// v2.33: aceita também o arquivo da grade por prazo ("Tamanho da Grade por loja e prazo"): coluna SKU e a coluna "MX a 45 dias: TERR"
+// (FLAMB, SHOP) da loja; o prazo lido é GRADE_PRAZO dias.
+var GRADE_PRAZO = 45, SIGLA_P = { 43: 'flamb', 45: 'terr', 1097: 'shop' };
+function minimosDasLinhas(L, filial) {
+  var hi = -1, cab = [], cM = -1, col = '';
+  for (var i = 0; i < Math.min(L.length, 20); i++) {
+    var r = (L[i] || []).map(nrm);
+    if (r.indexOf('minimo') >= 0 && (r.indexOf('referencia') >= 0 || r.indexOf('codigo') >= 0)) { hi = i; cab = r; cM = r.indexOf('minimo'); break; }
+    var sg = SIGLA_P[filial], cp = sg ? r.map(function (x) { return new RegExp('\\b' + GRADE_PRAZO + ' dias: ' + sg + '$').test(x); }).indexOf(true) : -1;
+    if (cp >= 0 && (r.indexOf('sku') >= 0 || r.indexOf('codigo') >= 0)) { hi = i; cab = r.map(function (x) { return x == 'sku' ? 'codigo' : x; }); cM = cp; col = String((L[i] || [])[cp]); break; }
+  }
   if (hi < 0) return null;
-  var cR = cab.indexOf('referencia'), cC = cab.indexOf('cor'), cT = cab.indexOf('tamanho'), cM = cab.indexOf('minimo'), cK = cab.indexOf('codigo'), it = [];
+  var cR = cab.indexOf('referencia'), cC = cab.indexOf('cor'), cT = cab.indexOf('tamanho'), cK = cab.indexOf('codigo'), it = [];
+  if (col) cR = -1; // no arquivo da grade por prazo o SKU manda (a referência vem sem os zeros do cadastro)
   for (var j = hi + 1; j < L.length; j++) {
     var x = L[j] || []; if (!x[cR] && !(cK >= 0 && x[cK])) continue;
     var m = String(x[cM] == null ? '' : x[cM]).trim().replace(',', '.'), rot = [x[cR] ? 'ref ' + x[cR] : '', x[cC], x[cT], cK >= 0 && !x[cR] ? x[cK] : ''].filter(Boolean).join(' ');
     var o = { grade: m, rotulo: rot }; if (cR >= 0 && x[cR]) { o.ref = String(x[cR]).trim(); o.cor = String(x[cC] || '').trim(); o.tamanho = String(x[cT] || '').trim(); } else o.sku = String(x[cK]).trim();
     it.push(o);
   }
+  if (col) it.coluna = col;
   return it;
 }
 function gradeArquivo(filial, file) {
@@ -1963,10 +1973,10 @@ function gradeArquivo(filial, file) {
   GPREV = { filial: filial, arquivo: file.name, v: null, itens: null, sem: false }; render();
   var le = /\.(csv|txt)$/i.test(file.name) ? lerTextoArq(file).then(function (t) { return [{ nome: file.name, linhas: String(t).split(/\r?\n/).map(function (l) { return l.split(/[;\t]/); }) }]; }) : lerXlsx(file);
   le.then(function (abas) {
-    var a = abas.filter(function (x) { return nrm(x.nome) == nrm(loja); })[0], it = a ? minimosDasLinhas(a.linhas) : null;
-    if (!it) abas.some(function (x) { it = minimosDasLinhas(x.linhas); return !!it; });
-    if (!it) throw new Error('não achei o cabeçalho Referência · Cor · Tamanho · Mínimo');
-    GPREV.itens = it; render();
+    var a = abas.filter(function (x) { return nrm(x.nome) == nrm(loja); })[0], it = a ? minimosDasLinhas(a.linhas, filial) : null;
+    if (!it) abas.some(function (x) { it = minimosDasLinhas(x.linhas, filial); return !!it; });
+    if (!it) throw new Error('não achei o cabeçalho Referência · Cor · Tamanho · Mínimo (nem SKU e a coluna "' + GRADE_PRAZO + ' dias" da loja)');
+    GPREV.itens = it; GPREV.coluna = it.coluna || ''; render();
     return api('gradeValidar', { filial: filial, itens: it }).then(function (o) { if (GPREV) { GPREV.v = o.minimo; render(); } });
   }).catch(function (e) { GPREV = null; toast('Não consegui ler o arquivo: ' + e.message, 'er'); render(); });
 }
@@ -1979,6 +1989,92 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.rcalc) { return acao('reposicao', { forn: d.rcalc }).then(function (o) { if (o && o.reposicao) { REPO = o.reposicao; render(); } }); }
   if (d.rger) { var kr = d.rger.split('|'), L = REPO && REPO.lojas.filter(function (x) { return x.filial == Number(kr[1]); })[0]; if (!confirm('Gerar o pedido de ' + (L ? L.pecas + ' peças para o ' + L.loja : 'reposição') + '? Ele entra em "A separar" e a MX passa a ver.')) return;
     return acao('reposicaoGerar', { forn: kr[0], filial: Number(kr[1]) }).then(function (o) { if (o && o.reposicao) { REPO = o.reposicao; render(); } }); }
+});
+// ---------- v2.33: teste do pedido automático pela grade (só a conta; nada é gravado nem enviado) ----------
+var AUTO = null;
+function hPedidoAuto(p) {
+  var M = p.minimos, F = (p.fornecedores || [])[0]; if (!M || !F) return '';
+  var h = '<div class="card" id="pauto"><h2>Teste do pedido automático da ' + esc(F.nome) + '</h2>'
+    + '<div class="mu">Usa o mínimo (grade) importado acima. Primeiro espalha o estoque das 3 lojas pela grade: cada loja sem a peça recebe 1 e o resto vai na proporção da grade de cada loja (quem cede pode ficar abaixo da própria grade). Depois, o que ainda falta para a grade vira o pedido à ' + esc(F.nome) + ', que sai, loja a loja, quando a loja sozinha chegar a ' + esc(paramV(p, 'PEDIDO_AUTO_MIN') || '50') + ' peças. <b>É só a conta: nenhuma transferência e nenhum pedido são gravados, e ninguém vê isto além de você.</b></div>'
+    + hListas(AUTO && AUTO.listas)
+    + '<div class="lin"><button class="btn sec" data-pauto="' + esc(F.id) + '">' + (AUTO ? 'Calcular de novo' : 'Calcular o teste') + '</button></div>';
+  if (!AUTO) return h + '</div>';
+  var A = AUTO;
+  if (A.semGrade) return h + '<div class="vazio">Nenhum mínimo importado ainda.</div></div>';
+  h += '<div class="mu">Estoque das lojas da carga de ' + dt(A.ate) + ' · ' + A.codigos + ' códigos da ' + esc(A.nome) + ' com grade.</div>';
+  var Mm = A.memoria;
+  if (Mm) h += '<h3>Memória de cálculo da ' + esc(A.nome) + '</h3><div class="tabw"><table>'
+    + '<tr><td>Grade das 3 lojas' + (A.usaLista ? ' (quantidade do arquivo de 45 dias; ' + Mm.um + ' loja×código da lista sem quantidade entram com 1)' : '') + '</td><td><b>' + Mm.grade + '</b></td></tr>'
+    + '<tr><td>Estoque nas lojas (negativo conta 0)</td><td>' + Mm.estoque + '</td></tr>'
+    + '<tr><td>Já sai pelo app</td><td>' + Mm.sai + '</td></tr>'
+    + '<tr><td>Vem: a caminho, pedidos da ' + esc(A.nome) + ' no app, nota sem entrada</td><td>' + Mm.vem + '</td></tr>'
+    + '<tr><td>Vem: planilha Pedidos em Aberto' + (A.listas && A.listas.aberto && A.listas.aberto.linhas ? ' (' + (Mm.planilha_total || 0) + ' na planilha; conta só o que passa do pedido e da nota sem entrada do app, para não contar duas vezes)' : ' (não importada)') + '</td><td>' + Mm.planilha + '</td></tr>'
+    + '<tr><td>Falta na rede, código a código, só no que pode ser comprado</td><td>' + Mm.falta_rede + '</td></tr>'
+    + '<tr><td>Fica fora da compra' + (A.usaLista ? ' (fora da lista da grade mínima: ' + Mm.fora.sem_lista + ')' : '') + (A.usaOutput ? ' (fora do Output: ' + Mm.fora.sem_output + ')' : '') + '</td><td>' + Mm.fora.pecas + (Mm.fora.codigos ? ' em ' + Mm.fora.codigos + ' códigos' : '') + '</td></tr>'
+    + '<tr><td>Transferências da ' + esc(A.nome) + ' entre as lojas</td><td>' + (A.pecas_transf - (A.transf_outros || 0)) + '</td></tr>'
+    + '<tr><td><b>Pedido à ' + esc(A.nome) + '</b> (regra de compra mínima do fornecedor: nenhuma; só o gatilho de ' + A.minimo + ' peças por loja)</td><td><b>' + A.total + '</b></td></tr>'
+    + '</table></div>';
+  h += '<h3>1. Transferências entre as lojas que sairiam hoje: ' + A.pecas_transf + (A.pecas_transf == 1 ? ' peça' : ' peças') + '</h3>';
+  if (A.transferencias.length) {
+    h += '<div class="tabw"><table><tr><th>De</th><th>Para</th><th>Peças</th><th>Códigos</th></tr>' + A.rotas.map(function (r) { return '<tr><td>' + esc(r.de) + '</td><td>' + esc(r.para) + '</td><td><b>' + r.pecas + '</b></td><td>' + r.codigos + '</td></tr>'; }).join('') + '</table></div>';
+    h += dobra('pauto-tr', 'Ver as ' + A.transferencias.length + ' linhas', '<div class="tabw"><table><tr><th>De</th><th>Para</th><th>Produto</th><th>Tam.</th><th>Qtd</th></tr>' + A.transferencias.map(function (t) { return '<tr><td>' + esc(t.de_nome) + '</td><td>' + esc(t.para_nome) + '</td><td>' + esc(t.ref + ' ' + t.descricao + ' ' + t.cor) + '</td><td>' + esc(t.tamanho) + '</td><td>' + t.qtd + '</td></tr>'; }).join('') + '</table></div>');
+  } else h += '<div class="mu">Nenhuma: o estoque já está espalhado pela grade.</div>';
+  h += '<div class="mu">Valem para todos os fornecedores da grade (' + (A.transf_outros || 0) + ' peças de outros fornecedores), menos o que está em "Não transferir (exceções)".</div>';
+  if (A.bloqueadas) h += '<div class="mu">' + A.bloqueadas + ' código(s) de referência em "Não transferir (exceções)" ficaram sem transferência e foram para o pedido.</div>';
+  h += '<h3>2. Pedido à ' + esc(A.nome) + ' depois das transferências: ' + A.total + (A.total == 1 ? ' peça' : ' peças') + '</h3>'
+    + '<div class="mu">Cada loja tem o pedido dela: sai quando a loja sozinha chega a ' + A.minimo + ' peças.</div>';
+  A.lojas.forEach(function (L) {
+    var corpo = L.linhas.length ? '<div class="tabw"><table><tr><th>Produto</th><th>Tam.</th><th>Grade</th><th>Estoque</th><th>Já sai pelo app</th><th>Vem (a caminho, pedido, nota)</th><th>Depois das transf.</th><th>Pedir</th><th>' + esc(A.nome) + ' tem</th></tr>' + L.linhas.map(function (x) {
+      return '<tr><td>' + esc(x.ref + ' ' + x.descricao + ' ' + x.cor) + '</td><td>' + esc(x.tamanho) + '</td><td>' + x.grade + (x.grade_um ? ' <span class="mu">(lista)</span>' : '') + '</td><td>' + x.estoque + '</td><td>' + (x.sai || '') + '</td><td>' + (x.vem || '') + (x.planilha ? ' <span class="mu">(' + x.planilha + ' da planilha)</span>' : '') + '</td><td>' + x.depois + '</td><td>' + (x.nao_entrega ? '<span class="pill er">' + esc(A.nome) + ' não vai entregar</span>' : '<b>' + x.pedir + '</b>') + '</td><td>' + (x.mx == null ? '<span class="mu">sem contagem</span>' : x.mx) + '</td></tr>';
+    }).join('') + '</table></div>' : '<div class="mu">Nada a pedir: a grade está coberta.</div>';
+    h += dobra('pauto-' + L.filial, '<b>' + esc(L.loja) + '</b> · ' + (L.pecas ? L.pecas + ' peças em ' + L.codigos + ' códigos ' + (L.sairia ? '<span class="pill ok">sairia hoje</span>' : '<span class="pill av">ainda não sai (menos de ' + A.minimo + ')</span>') : 'nada a pedir'), corpo);
+  });
+  if ((A.outros || []).length) h += '<h3>3. Outros fornecedores: o que falta depois das transferências</h3><div class="mu">Não entra no pedido da ' + esc(A.nome) + '.</div><div class="tabw"><table><tr><th>Fornecedor</th><th>Códigos</th><th>Peças</th><th>Por loja</th></tr>' + A.outros.map(function (o) { return '<tr><td>' + esc(o.nome || o.fornecedor) + '</td><td>' + o.codigos + '</td><td><b>' + o.pecas + '</b></td><td>' + esc(Object.keys(o.porLoja).map(function (k) { return k + ' ' + o.porLoja[k]; }).join(' · ')) + '</td></tr>'; }).join('') + '</table></div>';
+  return h + '</div>';
+}
+// v2.33: as três planilhas do teste (cada uma substitui a anterior inteira)
+var LPREV = null, LNOME = { output: 'Output do mês', grade: 'Grade mínima (lista de produtos)', aberto: 'Pedidos em Aberto (planilha)' };
+function hListas(R) {
+  var h = '<h3>Planilhas do teste</h3><div class="mu">A quantidade de cada loja vem do arquivo de 45 dias (importado no mínimo de cada loja, acima). Produto da grade mínima sem quantidade nesse arquivo conta 1 por loja. A compra só sai do que está na grade mínima e no Output. O saldo em aberto da planilha Pedidos em Aberto (aba LEDGER, só EM ABERTO e PARCIAL das 3 lojas) conta como pedido pendente. Cada arquivo substitui o anterior.</div><div class="lin">'
+    + ['output', 'grade', 'aberto'].map(function (q) { var r = R && R[q]; return '<label class="btn sec" style="flex:0 0 auto;cursor:pointer">' + LNOME[q] + (r ? ' <span class="mu">(' + (r.linhas ? r.linhas + ' linhas' + (r.arquivo ? ', ' + esc(r.arquivo) : '') : 'vazia') + ')</span>' : '') + '<input type="file" accept=".xlsx" data-lst="' + q + '" style="display:none"></label>'; }).join('') + '</div>';
+  if (LPREV) {
+    var v = LPREV.v;
+    h += caixa(!v ? '<div class="vazio">Lendo ' + esc(LPREV.arquivo) + '…</div>' : '<b>' + LNOME[LPREV.qual] + '</b> · ' + esc(LPREV.arquivo) + '<div class="mu">' + v.linhas + ' linhas' + (v.pecas != null ? ', ' + v.pecas + ' peças em aberto' : '') + (v.repetidos ? ', ' + v.repetidos + ' repetidas ignoradas' : '') + (v.sem_cadastro ? ', <b>' + v.sem_cadastro + ' sem cadastro</b> (' + esc(v.exemplos_sem_cadastro.slice(0, 8).join(', ')) + ')' : '') + '. Hoje: ' + (v.antes && v.antes.linhas ? v.antes.linhas + ' linhas' : 'vazia') + '.</div>'
+      + '<div class="mu">Por fornecedor: ' + esc(Object.keys(v.porForn).sort(function (a, b) { return v.porForn[b] - v.porForn[a]; }).slice(0, 8).map(function (k) { return k + ' ' + v.porForn[k]; }).join(' · ')) + (Object.keys(v.porLoja || {}).length ? '<br>Por loja: ' + esc(Object.keys(v.porLoja).map(function (k) { return k + ' ' + v.porLoja[k]; }).join(' · ')) : '') + '</div>'
+      + '<div class="lin"><button class="btn" data-lok="1">Gravar (substitui a atual)</button><button class="btn sec" data-lx="1">Cancelar</button></div>');
+  }
+  return h;
+}
+function cabIdx(L, nomes) { for (var i = 0; i < Math.min(L.length, 20); i++) { var r = (L[i] || []).map(nrm); if (nomes.every(function (n) { return r.indexOf(n) >= 0; })) return { i: i, r: r }; } return null; }
+function listaDoArquivo(q, abas) {
+  if (q == 'aberto') {
+    var a = abas.filter(function (x) { return nrm(x.nome) == 'ledger'; })[0] || abas[0], c = a && cabIdx(a.linhas, ['loja', 'sku', 'saldo', 'status']);
+    if (!c) throw new Error('não achei a aba LEDGER com as colunas Loja, SKU, Saldo e Status');
+    var o = [], k = function (n) { return c.r.indexOf(n); };
+    for (var j = c.i + 1; j < a.linhas.length; j++) { var x = a.linhas[j] || [], st = String(x[k('status')] || '').trim().toUpperCase(), lj = String(x[k('loja')] || '').trim().toUpperCase();
+      if ((st == 'EM ABERTO' || st == 'PARCIAL') && ['TERR', 'FLAMB', 'SHOP'].indexOf(lj) >= 0 && x[k('sku')]) o.push({ loja: lj, sku: String(x[k('sku')]).trim(), saldo: x[k('saldo')], status: st, ciclo: k('ciclo') >= 0 ? x[k('ciclo')] : '', fornecedor: k('fornecedor') >= 0 ? x[k('fornecedor')] : '' }); }
+    return o;
+  }
+  var it = null;
+  abas.some(function (a) { var c = cabIdx(a.linhas, ['cod produto']); if (!c) return false; var cs = c.r.indexOf('cod produto'); it = [];
+    for (var j = c.i + 1; j < a.linhas.length; j++) { var v = (a.linhas[j] || [])[cs]; if (v != null && String(v).trim()) it.push({ sku: String(v).trim() }); } return true; });
+  if (!it) throw new Error('não achei a coluna "Cód Produto"');
+  return it;
+}
+$('conteudo').addEventListener('change', function (e) {
+  var q = (e.target.dataset || {}).lst; if (!q) return; var fl = e.target.files && e.target.files[0]; e.target.value = ''; if (!fl) return;
+  LPREV = { qual: q, arquivo: fl.name, itens: null, v: null }; render();
+  lerXlsx(fl).then(function (abas) { LPREV.itens = listaDoArquivo(q, abas); return api('listaImportar', { qual: q, itens: LPREV.itens, arquivo: fl.name }); })
+    .then(function (o) { if (LPREV) { LPREV.v = o.lista; render(); } }).catch(function (er) { LPREV = null; toast('Não consegui ler o arquivo: ' + er.message, 'er'); render(); });
+});
+$('conteudo').addEventListener('click', function (e) {
+  if (!PAINEL || LOJA_ADM || FORN_ADM || PAINEL.gestorForn) return; var b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.lx) { LPREV = null; return render(); }
+  if (b.dataset.lok && LPREV && LPREV.v) return acao('listaImportar', { qual: LPREV.qual, itens: LPREV.itens, arquivo: LPREV.arquivo, gravar: true }, LNOME[LPREV.qual] + ' gravada.').then(function (o) { if (o && o.lista) { if (AUTO) AUTO.listas = Object.assign({}, AUTO.listas, (function () { var x = {}; x[o.lista.qual] = o.lista.depois; return x; })()); LPREV = null; render(); } });
+});
+$('conteudo').addEventListener('click', function (e) {
+  if (!PAINEL || LOJA_ADM || FORN_ADM || PAINEL.gestorForn) return; var b = e.target.closest('button'); if (!b || !b.dataset.pauto) return;
+  return acao('pedidoAuto', { forn: b.dataset.pauto }).then(function (o) { if (o && o.auto) { AUTO = o.auto; render(); } });
 });
 var FPUP = null, FPDIG = null, FPDET = null;
 function quadroF(id) { return ((PAINEL && PAINEL.fornecedores) || []).filter(function (F) { return F.id == id; })[0]; }
