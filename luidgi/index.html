@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1f3b5c">
-<title>Transferências bb básico</title>
+<title>Movimentador de estoque Luidgi</title>
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--tx:#1b2430;--mu:#5b6675;--li:#dde3ea;--pri:#1f3b5c;--pri2:#2d5584;--ok:#1e7b34;--okbg:#e6f4ea;--er:#b3261e;--erbg:#fdecea;--av:#9a5b00;--avbg:#fff4e0;--chip:#eef2f6}
 @media (prefers-color-scheme:dark){:root{--bg:#11161c;--card:#1a2129;--tx:#e8edf2;--mu:#9aa7b5;--li:#2c3640;--pri:#8fb4e0;--pri2:#a9c6ea;--ok:#6fd08a;--okbg:#17321f;--er:#ff8a80;--erbg:#3a1b19;--av:#f2b45a;--avbg:#3a2a12;--chip:#232c36}}
@@ -100,7 +100,7 @@ details.dob>:not(summary){margin-left:14px}
 </style>
 </head>
 <body>
-<header><button id="atualiza" type="button" title="Buscar a situação de agora" aria-label="Atualizar">↻<span> Atualizar</span></button><div class="marca">bb básico · transferências entre lojas</div><h1 id="titulo">Carregando…</h1><div class="sub" id="sub"></div></header>
+<header><button id="atualiza" type="button" title="Buscar a situação de agora" aria-label="Atualizar">↻<span> Atualizar</span></button><div class="marca">Luidgi · movimentador de estoque</div><h1 id="titulo">Carregando…</h1><div class="sub" id="sub"></div></header>
 <nav id="abas" hidden></nav>
 <main id="conteudo"><div class="vazio">Carregando…</div></main>
 <div id="scan" class="scan" hidden>
@@ -187,7 +187,7 @@ function render0_() {
   if (PAINEL && !LOJA_ADM && !FORN_ADM) return renderPainel();
   if (!EST) return;
   if (EST.modo == 'fornecedor') return renderForn(); // v2.8: link do fornecedor
-  document.querySelector('.marca').textContent = EST.modo == 'contagem' ? 'bb básico · contagem de estoque' : 'bb básico · transferências entre lojas';
+  document.querySelector('.marca').textContent = EST.modo == 'contagem' ? 'Luidgi · contagem de estoque' : 'Luidgi · movimentador de estoque';
   $('titulo').textContent = EST.nome + (LOJA_ADM ? ' (vista do painel)' : '');
   $('sub').textContent = 'Hoje, ' + dt(EST.hoje);
   var ab = abasLoja();
@@ -578,9 +578,9 @@ function pendPainel(p) {
   c.ajustes = 0;
   return c;
 }
-var ABAS_PAINEL = [['hoje', 'Hoje'], ['levar', 'Levar'], ['sacos', 'Sacos'], ['contagens', 'Contagens'], ['notas', 'Conferência de notas'], ['mx', 'MX'], ['cobrar', 'Cobrar e pagar'], ['ajustes', 'Ajustes']];
+var ABAS_PAINEL = [['hoje', 'Hoje'], ['levar', 'Levar'], ['sacos', 'Sacos'], ['contagens', 'Contagens'], ['cobrar', 'Cobrar e pagar'], ['ajustes', 'Ajustes']];
 function renderPainel() {
-  var p = PAINEL; if (p.gestorForn) return renderGestorForn(p); /* v2.21: link do gestor do fornecedor */ document.querySelector('.marca').textContent = 'bb básico · transferências entre lojas'; $('titulo').textContent = 'Painel de transferências'; $('sub').textContent = 'Hoje, ' + dt(p.hoje);
+  var p = PAINEL; if (p.gestorForn) return renderGestorForn(p); /* v2.21: link do gestor do fornecedor */ document.querySelector('.marca').textContent = 'Luidgi · movimentador de estoque'; $('titulo').textContent = 'Painel de transferências'; $('sub').textContent = 'Hoje, ' + dt(p.hoje);
   var pend = pendPainel(p), nomeMx = ((p.fornecedores || [])[0] || {}).nome;
   if (!ABAP) ABAP = 'hoje';
   $('abas').hidden = false;
@@ -935,7 +935,7 @@ function hRede(p) {
 }
 // Painel do franqueado: só a loja dele. A fila não mostra o saldo do sistema (a contagem é cega).
 function renderFranq() {
-  var f = FRANQ; document.querySelector('.marca').textContent = 'bb básico · painel do franqueado'; $('titulo').textContent = f.nome + ' · contagem de estoque'; $('sub').textContent = 'Hoje, ' + dt(f.hoje) + (f.carga_ate ? ' · dados do sistema até ' + dt(f.carga_ate) : '');
+  var f = FRANQ; document.querySelector('.marca').textContent = 'Luidgi · painel'; $('titulo').textContent = f.nome + ' · contagem de estoque'; $('sub').textContent = 'Hoje, ' + dt(f.hoje) + (f.carga_ate ? ' · dados do sistema até ' + dt(f.carga_ate) : '');
   $('abas').hidden = !FRANQ_ADM; if (FRANQ_ADM) $('abas').innerHTML = '<button data-ab="painel">← Painel</button>';
   var h = '', rs = f.resumo || {};
   if (f.parada) h += '<div class="aviso er"><b>Contagem suspensa.</b> O sistema da loja não manda dados para o app ' + (f.carga_ate ? 'desde ' + dt(f.carga_ate) : 'ainda') + '. Sem a carga, a contagem compararia com saldo velho.</div>';
@@ -1059,7 +1059,7 @@ function abasForn() {
   return [['inicio', 'Início', EST.abertos.length], ['contagem', 'Contagem', n('contagem')], ['entrada', 'Entrada da produção', n('entrada')], ['pedidos', 'Separar pedido', (EST.pedidos || []).length], ['devolucao', 'Devolução', n('devolucao')], ['estoque', 'Meu estoque', 0]];
 }
 function renderForn() {
-  document.querySelector('.marca').textContent = 'bb básico · estoque do fornecedor';
+  document.querySelector('.marca').textContent = 'Luidgi · estoque do fornecedor';
   $('titulo').textContent = EST.nome + (FORN_ADM ? ' (vista do painel)' : '');
   $('sub').textContent = 'Hoje, ' + dt(EST.hoje) + (fQuem() ? ' · quem bipa: ' + fQuem() : '');
   if (!fQuem()) {
@@ -1803,7 +1803,7 @@ $('conteudo').addEventListener('click', function (e) {
 // Link do gestor do fornecedor: as tarefas no alto, o quadro de controle e os pedidos, com os mesmos ajustes do painel.
 function renderGestorForn(p) {
   var F = p.fornecedores[0], quem = lsGet('g_quem') || '';
-  document.querySelector('.marca').textContent = 'bb básico · gestão do fornecedor'; $('titulo').textContent = F.nome + ' · gestão'; $('sub').textContent = 'Hoje, ' + dt(p.hoje) + (quem ? ' · ' + quem : ''); $('abas').hidden = true;
+  document.querySelector('.marca').textContent = 'Luidgi · gestão do fornecedor'; $('titulo').textContent = F.nome + ' · gestão'; $('sub').textContent = 'Hoje, ' + dt(p.hoje) + (quem ? ' · ' + quem : ''); $('abas').hidden = true;
   if (!quem) { $('conteudo').innerHTML = '<div class="card"><h2>Quem é você?</h2><div class="mu">Seu nome fica registrado em cada ajuste (estorno, pedido incluído, alterado ou cancelado). Só pergunta uma vez neste aparelho.</div><label>Nome</label><input data-gquem="1" maxlength="40" placeholder="seu nome"><div class="lin"><button class="btn" data-gquemok="1">Entrar</button></div></div>'; return; }
   $('conteudo').innerHTML = (F.etapas ? hEtapasForn(F.etapas, { nome: F.nome, forn: F.id, notas: F.aguardandoNota }) : '') + hTarefasForn(F.tarefas, { titulo: 'Outras pendências', forn: F.id }) + hFornPainel(p)
     + '<div class="card"><div class="mu">Você está como <b>' + esc(quem) + '</b>.</div><div class="lin"><button class="btn sec pq" data-gquemx="1">Trocar o nome</button></div></div>';
@@ -1890,6 +1890,7 @@ var LIGA = [['GATILHO_ATIVO', 'Pedir o que está zerado e tem doador', 'Todo có
   ['NOTAS_A_CHEGAR', 'Notas a chegar', 'No painel (aba MX), abre a nota do fornecedor pelo número com o nosso código de cada item. Na loja própria, aparece a aba "A chegar" com as notas sem entrada no sistema e a conferência do que chegou (marcar, bipar, foto do defeito).'],
   ['NOTA_SEGURA', 'Nota a caminho segura a transferência', 'A loja zerou um código que vem numa nota do fornecedor emitida para ela e ainda sem entrada: a transferência desse código espera o prazo do giro (Parâmetros: NOTA_GIRO_CORTE, NOTA_DIAS_ALTO e NOTA_DIAS_BAIXO), contado da emissão. Passou o prazo, sai normal. Precisa de "Notas a chegar" ligado e dos três números preenchidos.'],
   ['FOTOS_TODAS', 'Fotos da MX: todas, em blocos', 'Lista todas as fotos da contagem, com as miniaturas carregando ao rolar. Desligado, volta às 60 mais recentes de 30 dias. Vale também para o link do gestor da MX.']];
+LIGA = LIGA.filter(function (x) { return !/MX|NOTAS_|PEDIDO_COLECAO|REPOSICAO_GRADE|FOTOS_TODAS/.test(x[0] + ' ' + x[1] + ' ' + x[2]); }); // Luidgi: sem as chaves da MX
 function hSeguradas(p) { // v2.31: o que a nota a caminho está segurando hoje
   if (paramV(p, 'NOTA_SEGURA') != 'sim') return '';
   var l = p.seguradas || [], falta = ['NOTA_GIRO_CORTE', 'NOTA_DIAS_ALTO', 'NOTA_DIAS_BAIXO'].filter(function (k) { return !/^\d+$/.test(paramV(p, k)); });
@@ -2327,7 +2328,7 @@ function hLojasChave(p) {
   var l = p.lojasChave || []; if (!l.length) return '';
   var lin = function (x) { return '<div class="param"><div><b>' + esc(x.nome) + '</b> <span class="pill ' + (x.ligada ? 'ok' : 'er') + '">' + (x.ligada ? 'Ligada' : 'Desligada') + '</span></div><span></span><button class="btn ' + (x.ligada ? 'sec ' : '') + 'pq" data-lojaliga="' + x.filial + '|' + (x.ligada ? 'nao' : 'sim') + '">' + (x.ligada ? 'Desligar' : 'Ligar') + '</button></div>'; };
   var pr = l.filter(function (x) { return x.propria; }), fq = l.filter(function (x) { return !x.propria; });
-  return '<div class="card" id="lojaschave"><h2>Lojas ligadas e desligadas</h2><div class="mu">Desligada: a loja não recebe contagem nem transferência nova. O que já estava em andamento continua aparecendo e o histórico fica. Pedido para a MX vale para qualquer loja, ligada ou não, e as notas da MX para ela continuam no painel. Franquia nova entra desligada.</div>'
+  return '<div class="card" id="lojaschave"><h2>Lojas ligadas e desligadas</h2><div class="mu">Desligada: a loja não recebe contagem nem transferência nova. O que já estava em andamento continua aparecendo e o histórico fica.</div>'
     + '<h3>Lojas próprias</h3>' + pr.map(lin).join('') + (fq.length ? '<h3>Lojas de franqueados</h3>' + fq.map(lin).join('') : '') + '</div>';
 }
 // 2. Não transferir por exceção (Ajustes)
@@ -2420,7 +2421,7 @@ $('conteudo').addEventListener('change', function (e) {
 // Ações do painel do Raphael (não do gestor)
 $('conteudo').addEventListener('click', function (e) {
   if (!PAINEL || LOJA_ADM || FORN_ADM || PAINEL.gestorForn) return; var b = e.target.closest('button'); if (!b) return; var d = b.dataset;
-  if (d.lojaliga) { var kl = d.lojaliga.split('|'), nm = (b.closest('.param') || {}).textContent || ''; if (kl[1] == 'nao' && !confirm('Desligar ' + nm.replace(/(Ligada|Desligada)/, '').trim() + '? A loja fica sem contagem e sem transferência nova. Pedido para a MX continua valendo.')) return; return acao('lojaLiga', { filial: Number(kl[0]), ligar: kl[1] }); }
+  if (d.lojaliga) { var kl = d.lojaliga.split('|'), nm = (b.closest('.param') || {}).textContent || ''; if (kl[1] == 'nao' && !confirm('Desligar ' + nm.replace(/(Ligada|Desligada)/, '').trim() + '? A loja fica sem contagem e sem transferência nova.')) return; return acao('lojaLiga', { filial: Number(kl[0]), ligar: kl[1] }); }
   if (d.bloqsalva) { var tx = (document.querySelector('[data-bloqtxt]') || {}).value || ''; return acao('param', { chave: 'BLOQ_TRANSF', valor: tx.split(/\n+/).map(function (x) { return x.trim(); }).filter(String).join('; ') }, 'Exceções salvas. Valem a partir da próxima rotina.'); }
   if (d.aldesc) { var ka = d.aldesc.split('|'), ma = prompt('Descartar este alerta. Motivo (fica registrado):', 'conferido, está certo'); if (!ma || !ma.trim()) return; return acao('alertaDescartar', { tipo: ka[0], chave: ka.slice(1).join('|'), motivo: ma.trim() }); }
   if (d.fdescout) { var ko = d.fdescout.split('|'), mo = prompt('Descartar o código ' + ko[1] + ' (peça de outro fornecedor). Motivo (fica registrado):', 'bipada por engano'); if (!mo || !mo.trim()) return; return acao('descartarOutro', { forn: ko[0], sku: ko[1], motivo: mo.trim() }); }
