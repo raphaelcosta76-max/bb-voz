@@ -53,6 +53,7 @@ textarea{min-height:92px;resize:vertical}
 @keyframes s{to{transform:rotate(360deg)}}
 #demo{display:none;background:#b45309;color:#fff;font-size:13px;padding:6px 16px}
 .ficha{background:var(--soft);border:1px solid var(--softl)}
+.vapi{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--soft);border:1px solid var(--softl);font-size:15px;line-height:1.4}.vapi ul{margin:6px 0 0;padding-left:20px}.vapi .av{color:#a8481a;font-weight:600}.vapi .tr{color:#6b6157}
 .ficha ul{margin:6px 0 0;padding-left:18px}.ficha li{margin:3px 0}
 .ficha .t{font-weight:600;margin-top:10px}
 .q{font-size:21px;font-weight:600;line-height:1.3;margin:4px 0 6px}
@@ -125,6 +126,7 @@ textarea{min-height:92px;resize:vertical}
   </div>
   <button class="link" type="button" id="verficha">Ver cashback e o que já sabemos</button>
   <div id="mf"></div>
+  <div id="vapi" class="vapi" style="display:none"></div><!-- v87 (BOLETA_API): a venda da boleta, buscada na API do moda UP -->
  </div>
  <div class="card ficha" id="ficha" style="display:none"></div>
  <div class="card">
@@ -222,6 +224,7 @@ textarea{min-height:92px;resize:vertical}
   <div class="chips" data-f="relacao"><button class="chip" data-v="mae">Mãe</button><button class="chip" data-v="pai">Pai</button><button class="chip" data-v="avo">Avó/avô</button><button class="chip" data-v="tia">Tia/tio</button><button class="chip" data-v="madrinha">Madrinha</button><button class="chip" data-v="amiga">Amiga</button><button class="chip" data-v="outra">Outra</button></div>
   <input id="f_relacao_outra" placeholder="qual?" style="display:none;margin-top:8px">
   </div><input id="f_cliente_nome" placeholder="nome de quem comprou (se souber)" style="margin-top:8px" autocomplete="off">
+  <div id="nerp" style="display:none;margin-top:8px"></div><!-- v87: a compra foi da cliente do cadastro da boleta? -->
   <div class="sov" id="cpfdeb" style="display:none"><label>De quem é o CPF da nota?</label><!-- v67 (CPF_DE) -->
   <div class="chips" data-f="cpf_de"><button class="chip" data-v="comprador">De quem comprou</button><button class="chip" data-v="mae">Mãe</button><button class="chip" data-v="pai">Pai</button><button class="chip" data-v="avo">Avó/avô</button><button class="chip" data-v="tia">Tia/tio</button><button class="chip" data-v="outra">Outra pessoa</button></div>
   <div class="hint" style="font-size:13px;text-align:left;margin-top:4px">Se a nota saiu no CPF de outra pessoa da família, marque aqui. Assim a venda não vira pendência depois.</div></div>
@@ -801,12 +804,33 @@ function fichaHtml(f){var h='<h2>O que já sabemos</h2>',R$=function(v){return'R
  if(f.pendentes.length)h+='<div class="sofar" style="margin-top:8px">'+(r37()?'Isso aparece na tela de confirmação, depois do relato.':'Vou perguntar sobre isso na entrevista.')+'</div>';
  return h}
 function buscaFicha(silencioso){var b=dig($('i_boleta').value),c=dig($('i_cpf').value);if(c&&c.length!=11){if(!silencioso)msg('mf','O CPF tem 11 números.','err');return}if(!b&&!c){if(!silencioso)msg('mf','Digite a boleta ou o CPF.','err');return}
- msg('mf','<span class="spin"></span>Buscando a ficha…');api({voz:'ficha',d:{boleta:b,cpf:c}}).then(function(f){FI=f;msg('mf','');if(f.venda&&Q.porLoja&&Q.vendedoras.indexOf(f.venda.vendedora)>=0&&!F.vendedora)F.vendedora=f.venda.vendedora;
+ msg('mf','<span class="spin"></span>'+(Q.bap&&b?'Buscando a venda e a ficha…':'Buscando a ficha…'));api({voz:'ficha',d:{boleta:b,cpf:c}}).then(function(f){FI=f;msg('mf','');vapiMostra(f.venda_api);if(b)F.boleta=b;if(f.venda&&Q.porLoja&&Q.vendedoras.indexOf(f.venda.vendedora)>=0&&!F.vendedora)F.vendedora=f.venda.vendedora;
   // crianças já cadastradas entram como "conhecidas": a IA reaproveita em vez de duplicar
   F.criancas=(F.criancas||[]).filter(function(x){return!x.conhecida}).concat(f.criancas.map(function(c){return{id:c.id,apelido:c.apelido,sexo:c.sexo,idade_meses:c.idade_meses,tamanho:c.tamanho,nascido:c.nascido,previsao:c.previsao,nasc:c.nasc,conhecida:true}}));
-  if(!f.achou){$('ficha').style.display='none';msg('mf',f.venda?'Primeira vez que registramos esta cliente.':'Não achei esta cliente. A venda de hoje entra amanhã no sistema; pelo CPF eu acho as compras antigas.');return}
+  if(!f.achou){$('ficha').style.display='none';msg('mf',f.venda?'Primeira vez que registramos esta cliente.':f.venda_api?'':'Não achei esta cliente. A venda de hoje entra amanhã no sistema; pelo CPF eu acho as compras antigas.');return}
   CB.v=[''];$('ficha').innerHTML=fichaHtml(f);$('ficha').style.display='';cbMostra()}).catch(function(e){msg('mf','Não consegui buscar: '+e.message,'err')})}
 $('verficha').onclick=function(){buscaFicha(false)};
+// v87 (BOLETA_API): com a chave ligada (Q.bap), a venda vem da API do moda UP assim que ela digita a boleta. Desligada: nada aqui roda.
+var vapiT=null;$('i_boleta').addEventListener('input',function(){if(!Q.bap)return;clearTimeout(vapiT);var b=dig(this.value);if(b.length<5){$('vapi').style.display='none';return}if(Q.rede&&!EU)return;vapiT=setTimeout(function(){buscaFicha(true)},700)});
+function vapiPeca(i){return esc([i.d,i.c,i.t].filter(Boolean).join(' '))+(i.q>1?' ('+i.q+')':'')}
+function vapiMostra(v){var e=$('vapi');if(!v){e.style.display='none';e.innerHTML='';return}var h='';
+ if(v.erro)h='Não consegui buscar a venda agora. Pode seguir: o sistema confere depois.';
+ else if(!v.achou)h='<span class="av">Não achei a boleta '+esc(v.boleta)+' nesta loja.</span> Confira o número no cupom. Se acabou de passar no caixa, toque em “Ver cashback e o que já sabemos” daqui a 1 minuto. Você pode seguir sem ela.';
+ else{var hm=v.hora?' '+esc(v.hora):'',dt=v.data?v.data.split('-').reverse().slice(0,2).join('/'):'';
+  if(v.cancelada)h+='<div class="av">Esta boleta foi cancelada no caixa. Confira o número.</div>';
+  if(v.de_outra)h+='<div class="av">Esta boleta é da '+esc(v.vendedora)+'. Confira o número no cupom.</div>';
+  h+='<b>Boleta '+esc(v.boleta)+'</b> · '+dt+hm+' · R$ '+Number(v.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+(v.vendedora&&!v.de_outra?' · '+esc(v.vendedora):'');
+  if((v.itens||[]).length)h+='<ul>'+v.itens.map(function(i){return'<li>'+vapiPeca(i)+'</li>'}).join('')+'</ul>';
+  if((v.trocas||[]).length)h+='<div class="tr">Trocou: '+v.trocas.map(vapiPeca).join('; ')+'</div>';
+  h+='<div>'+(v.nome_pn?'Cliente: <b>'+esc(v.nome_pn)+'</b>'+(v.cel_fim?', celular final '+esc(v.cel_fim):''):'Boleta sem nome de cliente no cadastro.')+'</div>'}
+ e.innerHTML=h;e.style.display=''}
+// v87: nome da cliente — o do cadastro da boleta vale quando a compra foi dela; "Foi outra pessoa" deixa o nome dito (avó, tia...).
+function nerpRender(){var e=$('nerp'),v=FI&&FI.venda_api;if(!v||!v.achou||!v.nome_pn||v.cancelada||F.nao_compra||Number(dig(F.boleta))!=Number(dig(v.boleta))){e.style.display='none';return}
+ if(!F.nome_erp){var dito=normaliza(primNome(F.cliente_nome));if(dito&&dito==normaliza(v.nome_pn)){F.nome_erp='sim';F.nome_erp_bol=String(Number(dig(v.boleta)))}}
+ e.innerHTML='<label>No cadastro da boleta está <b>'+esc(v.nome_pn)+'</b>. A compra foi dela?</label><div class="chips" id="nerpc"><button class="chip'+(F.nome_erp=='sim'?' on':'')+'" type="button" data-v="sim">Sim, foi '+esc(v.nome_pn)+'</button><button class="chip'+(F.nome_erp=='outra'?' on':'')+'" type="button" data-v="outra">Foi outra pessoa</button></div>'+
+  (F.nome_erp=='sim'?'<div class="hint" style="font-size:13px;text-align:left;margin-top:4px">Vai gravado o nome do cadastro.</div>':F.nome_erp=='outra'?'<div class="hint" style="font-size:13px;text-align:left;margin-top:4px">Escreva acima o nome de quem comprou e marque quem é.</div>':'');
+ if(F.nome_erp=='sim')$('f_cliente_nome').value=v.nome_pn;e.style.display=''}
+$('nerp').addEventListener('click',function(ev){var c=ev.target.closest('.chip');if(!c)return;ev.preventDefault();var v=FI&&FI.venda_api;F.nome_erp=c.dataset.v;F.nome_erp_bol=v?String(Number(dig(v.boleta))):'';if(F.nome_erp=='outra'&&v&&normaliza(primNome($('f_cliente_nome').value))==normaliza(v.nome_pn))$('f_cliente_nome').value='';nerpRender();if(F.nome_erp=='outra')$('f_cliente_nome').focus()});
 $('i_cpf').addEventListener('input',function(){if(dig(this.value).length==11)buscaFicha(true)});
 
 // ---- gravação (relato: 3 min; resposta: 1 min)
@@ -1114,7 +1138,7 @@ function preenche(){modoNc();if(!F.dica){var dc=dicaPara(S,F,perfilDe(F));if(dc)
  F_TXT.forEach(function(k){$('f_'+k).value=F[k]||''});$('f_modelos').value=F.modelos_mostrados>=0?F.modelos_mostrados:'';$('f_preferencias').value=(F.preferencias||[]).join('\n');
  var ed=F.evento_data||'';$('f_evento_data').value=/^\d{4}-\d{2}-\d{2}$/.test(ed)?ed:'';$('f_evmes').textContent=/^\d{4}-\d{2}$/.test(ed)?'Ela disse o mês: '+ed.slice(5,7)+'/'+ed.slice(0,4)+' (escolha o dia se souber)':'';
  document.querySelectorAll('.chips[data-f]').forEach(function(g){chips(g,F[g.dataset.f]||'')});$('f_relacao_outra').style.display=F.relacao=='outra'?'':'none';paraUI();
- renderCris();renderBasico();renderNl();renderFi();renderVends();if(r37())renderFpend();msg('m2','')}
+ renderCris();renderBasico();renderNl();renderFi();renderVends();if(r37())renderFpend();nerpRender();msg('m2','')}
 function conferir(){paraOuvir();preenche();show('s2')}
 function lerForm(){F_TXT.forEach(function(k){F[k]=$('f_'+k).value.trim()});F.faltou_itens=(F.faltou_itens||[]).filter(function(n){return String(n.peca||'').trim()});if(F.faltou_itens.length)F.faltou=F.faltou_itens.map(pecaF).join('; ');var mo=$('f_modelos').value;F.modelos_mostrados=mo===''?-1:+mo;F.preferencias=$('f_preferencias').value.split('\n').map(function(s){return s.trim()}).filter(Boolean);
  var ed=$('f_evento_data').value;F.evento_data=ed||(/^\d{4}-\d{2}$/.test(F.evento_data||'')?F.evento_data:'');F.nao_levou=(F.nao_levou||[]).filter(function(n){return String(n.peca||'').trim()});F.perguntadas=feitas.slice();F.pulou=pulou}
@@ -1300,7 +1324,7 @@ window.addEventListener('beforeunload',function(e){if((F.transcricao||F.boleta)&
 document.addEventListener('visibilitychange',function(){if(document.visibilityState=='hidden'&&$('s3').style.display=='none')guarda()});
 (function(){try{var r=JSON.parse(ls('bbvoz_rasc')||'null');if(!r||Date.now()-r.t>12*3600e3)return;var d=document.createElement('div');d.className='card dup';d.innerHTML='<b>Tem um registro não salvo'+(r.F.boleta?' (boleta '+esc(r.F.boleta)+')':'')+'.</b><button class="btn" type="button" id="rcont">Continuar de onde parei</button><button class="btn sec" type="button" id="rdesc">Descartar</button>';$('s1').insertBefore(d,$('s1').firstChild);
  $('rcont').onclick=function(){F=r.F;FI=r.FI;feitas=r.feitas||[];pulou=!!r.pulou;d.remove();if(pulou)final('');else proxima()};$('rdesc').onclick=function(){salvo();d.remove()}}catch(e){}})();
-function zera(){salvo();F=novoF();if(EU)F.vendedora=EU.nome;FI=null;feitas=[];pulou=false;atual=null;apresentar=false;porVoz=false;basOutros=false;$('txt').value='';$('i_boleta').value='';$('i_cpf').value='';$('ficha').style.display='none';msg('mf','');msg('m1','');modoNc();show('s1')}
+function zera(){salvo();F=novoF();if(EU)F.vendedora=EU.nome;FI=null;feitas=[];pulou=false;atual=null;apresentar=false;porVoz=false;basOutros=false;$('txt').value='';$('i_boleta').value='';$('i_cpf').value='';$('ficha').style.display='none';vapiMostra(null);msg('mf','');msg('m1','');modoNc();show('s1')}
 $('denovo').onclick=function(){paraFala();paraOuvir();zera()};
 $('nova').onclick=function(){paraFala();zera();if(Q.rede){pintaQuem();return}comecaVenda()};
 </script>
