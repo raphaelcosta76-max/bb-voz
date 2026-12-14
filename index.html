@@ -208,6 +208,7 @@ textarea{min-height:92px;resize:vertical}
    <div><label>CPF (opcional)</label><input id="f_cpf" inputmode="numeric" maxlength="14" placeholder="só números"></div>
   </div>
   <div id="vapi2" class="vapi" style="display:none"></div><!-- v89 (BOLETA_SEMPRE): a venda da boleta também aqui -->
+  <div id="anab" class="vapi" style="display:none"></div><!-- v90 (ANALISE_HORA): o Claude confere com a venda na hora -->
   <label>O que você disse</label>
   <textarea id="f_transcricao" maxlength="6000"></textarea>
   <div class="snc">
@@ -749,8 +750,8 @@ function linkPend(){return URL_SCRIPT+'?v='+tok+'&n='+encodeURIComponent(EU.nome
 function pintaMinha(){var c=$('minha');if(!c)return;if(!Q.porLoja||!EU||!EU.nome){c.style.display='none';return}c.style.display='';var nm=EU.nome,m=MINHA[nm];
  var tx=function(){var x=MINHA[nm]&&MINHA[nm].r,n=x?x.pend+x.cont:null;return'<button class="btn sec" type="button" id="abrePend" style="margin-top:0">📋 Pendências e contatos'+(n==null?'':' ('+n+')')+'</button>'+
   (x?'<div class="hint" style="text-align:left;margin:8px 0 0">'+(x.pend?x.pend+(x.pend==1?' pendência':' pendências')+' para resolver'+(x.cont?' · '+x.cont+(x.cont==1?' contato':' contatos')+' (travados até resolver as pendências)':''):x.cont?x.cont+(x.cont==1?' contato para fazer':' contatos para fazer'):'Nada pendente agora.')+'</div>':'<div class="hint" style="text-align:left;margin:8px 0 0"><span class="spin"></span> Conferindo…</div>')};
- c.innerHTML=tx();$('abrePend').onclick=function(){window.open(linkPend(),'bbpend')};
- if(m&&Date.now()-m.t<60000)return;MINHA[nm]={t:Date.now(),r:m&&m.r};api({voz:'pend'}).then(function(r){MINHA[nm]={t:Date.now(),r:r};if(EU&&EU.nome==nm){c.innerHTML=tx();$('abrePend').onclick=function(){window.open(linkPend(),'bbpend')}}}).catch(function(){MINHA[nm].t=0;if(EU&&EU.nome==nm){var h=c.querySelector('.hint');if(h)h.textContent='Toque para ver as suas pendências e contatos.'}})}
+ c.innerHTML=tx();$('abrePend').onclick=function(){window.open(linkPend(),'bbpend')};if(Q.minhas)minhasPinta(c);
+ if(m&&Date.now()-m.t<60000)return;MINHA[nm]={t:Date.now(),r:m&&m.r};api({voz:'pend'}).then(function(r){MINHA[nm]={t:Date.now(),r:r};if(EU&&EU.nome==nm){c.innerHTML=tx();$('abrePend').onclick=function(){window.open(linkPend(),'bbpend')};if(Q.minhas)minhasPinta(c)}}).catch(function(){MINHA[nm].t=0;if(EU&&EU.nome==nm){var h=c.querySelector('.hint');if(h)h.textContent='Toque para ver as suas pendências e contatos.'}})}
 function linkMudou(l){var u=location.href.split('#')[0].split('?')[0];document.body.innerHTML='<div style="padding:24px;font:18px/1.45 sans-serif;max-width:520px;margin:auto"><p><b>Este link mudou.</b></p><p>Agora cada loja tem o seu link: nele você escolhe o seu nome, registra a venda e vê as pendências e os contatos. Toque na sua loja:</p>'+
  l.map(function(x){return'<a href="'+u+'?x='+Date.now()+'#t='+x.t+'" style="display:block;text-align:center;background:#1b6b4a;color:#fff;padding:14px;border-radius:12px;text-decoration:none;font-weight:700;margin:10px 0">'+esc(x.loja)+'</a>'}).join('')+'<p style="font-size:15px;color:#555">Depois de abrir, salve o link novo na tela inicial do celular da loja.</p></div>'}
 function apresentadas(){try{return JSON.parse(ls('bbvoz_apres')||'[]')}catch(e){return[]}}
@@ -902,7 +903,7 @@ function lerCliente(){var b=dig($('i_boleta').value),c=dig($('i_cpf').value);if(
 // v37l (B8): áudio que o servidor descartou (conversa de balcão, várias vozes, sem fala) não entra no registro: pede para gravar de novo
 var MSG_DESC='Não entendi como relato da venda — parece conversa da loja (outras vozes ou você falando com a cliente). Grave de novo só você contando, perto do celular, ou escreva.';
 function relato(d){lerCliente();d.ctx=F;if(F.nao_compra)d.modo='nc';return api({voz:'interpretar',d:d}).then(function(r){if(r&&r.descartado){msg('m1',MSG_DESC,'err');fala([MSG_DESC]);return}apresentar=true;recebe(r)})}
-function recebe(r){var nc=!!F.nao_compra,celn=F.celular_nao,bt=F.boleta,bf=F.boleta_falada,cpf=F.cpf,vend=F.vendedora,cant=F.chave_ant,etp=F.etapa;['modelo','ms','uso','travados'].forEach(function(k){delete r[k]});var fal=dig(r.boleta);F=r;if(bt){F.boleta=bt;if(fal&&fal!=dig(bt))F.boleta_falada=fal;else if(bf)F.boleta_falada=bf}F.boleta=dig(F.boleta);F.cpf=cpf;F.vendedora=vend;if(cant){F.chave_ant=cant;F.etapa=etp}if(nc){F.nao_compra=true;F.boleta='';delete F.boleta_falada;if(celn)F.celular_nao=true}F.respostas_ficha=F.respostas_ficha||{};msg('m1','');msg('m4','');guarda();if(Q.bap2&&F.boleta)bapBusca(F.boleta);proxima()}
+function recebe(r){var nc=!!F.nao_compra,celn=F.celular_nao,bt=F.boleta,bf=F.boleta_falada,cpf=F.cpf,vend=F.vendedora,cant=F.chave_ant,etp=F.etapa;['modelo','ms','uso','travados'].forEach(function(k){delete r[k]});var fal=dig(r.boleta);F=r;if(bt){F.boleta=bt;if(fal&&fal!=dig(bt))F.boleta_falada=fal;else if(bf)F.boleta_falada=bf}F.boleta=dig(F.boleta);F.cpf=cpf;F.vendedora=vend;if(cant){F.chave_ant=cant;F.etapa=etp}if(nc){F.nao_compra=true;F.boleta='';delete F.boleta_falada;if(celn)F.celular_nao=true}F.respostas_ficha=F.respostas_ficha||{};msg('m1','');msg('m4','');guarda();if(Q.bap2&&F.boleta)bapBusca(F.boleta);if(Q.ana)anaInicia();proxima()}
 $('mic').onclick=comecaVenda;
 $('togtxt').onclick=function(){var b=$('txtbox');b.style.display=b.style.display=='none'?'':'none'};
 $('txt').addEventListener('input',function(){ls('bbvoz_txt',$('txt').value)});
@@ -1153,7 +1154,7 @@ function preenche(){modoNc();if(!F.dica){var dc=dicaPara(S,F,perfilDe(F));if(dc)
  var ed=F.evento_data||'';$('f_evento_data').value=/^\d{4}-\d{2}-\d{2}$/.test(ed)?ed:'';$('f_evmes').textContent=/^\d{4}-\d{2}$/.test(ed)?'Ela disse o mês: '+ed.slice(5,7)+'/'+ed.slice(0,4)+' (escolha o dia se souber)':'';
  document.querySelectorAll('.chips[data-f]').forEach(function(g){chips(g,F[g.dataset.f]||'')});$('f_relacao_outra').style.display=F.relacao=='outra'?'':'none';paraUI();
  renderCris();renderBasico();renderNl();renderFi();renderVends();if(r37())renderFpend();nerpRender();msg('m2','')}
-function conferir(){paraOuvir();preenche();show('s2')}
+function conferir(){paraOuvir();preenche();show('s2');if(Q.ana)anaRender()}
 function lerForm(){F_TXT.forEach(function(k){F[k]=$('f_'+k).value.trim()});F.faltou_itens=(F.faltou_itens||[]).filter(function(n){return String(n.peca||'').trim()});if(F.faltou_itens.length)F.faltou=F.faltou_itens.map(pecaF).join('; ');var mo=$('f_modelos').value;F.modelos_mostrados=mo===''?-1:+mo;F.preferencias=$('f_preferencias').value.split('\n').map(function(s){return s.trim()}).filter(Boolean);
  var ed=$('f_evento_data').value;F.evento_data=ed||(/^\d{4}-\d{2}$/.test(F.evento_data||'')?F.evento_data:'');F.nao_levou=(F.nao_levou||[]).filter(function(n){return String(n.peca||'').trim()});F.perguntadas=feitas.slice();F.pulou=pulou}
 // v47 (3.1, decisão do Raphael 29/11): antes de salvar, um aviso único aponta só o que faltou dos oito itens. Não é bloqueio:
@@ -1215,7 +1216,7 @@ function salvar(subst){var alvo=$('s5').style.display!='none'?'m5':'m2',bt=alvo=
  delete F.outra;/* v44: a escolha sobre o registro da outra vendedora vale para este envio só */
  if(rel47()&&d.faltou=='nada'&&!(d.faltou_itens||[]).length&&!(d.nao_levou||[]).length)d.faltou_nada=true;// v47 (3.3)
  if(rel47()&&r37()){var o8f=oitoCalc();d.oito={faltam:o8f.faltam,aviso:salvar.oitoAv||[],nao_sei:o8f.nao_sei,nao_perguntei:o8f.nao_perguntei,nada:F.faltou=='nada',salvou_assim:!!(salvar.oitoAv&&o8f.aviso.length)}}delete d.oresp;// v47 (3.5)
- d.vqs=VQS.slice();d.pa_v=1;/* v50: esta página sabe responder pa_confirmar */api({voz:'gravar',d:d}).then(function(r){VQS=[];if(r.conflito_idade){conflitoIdade(r.conflito_idade,alvo,subst);return}if(r.mesma_crianca){mesmaCrianca(r.mesma_crianca,alvo,subst);return}if(r.pa_confirmar){paConfirmar(r,alvo,subst);return}/* v50 (AVISAR_CONF) */
+ if(Q.ana&&ANA&&ANA.st=='ok'&&ANA.boleta==('000000'+b).slice(-6))d.analise=anaPacote();/* v90 */d.vqs=VQS.slice();d.pa_v=1;/* v50: esta página sabe responder pa_confirmar */api({voz:'gravar',d:d}).then(function(r){VQS=[];if(r.conflito_idade){conflitoIdade(r.conflito_idade,alvo,subst);return}if(r.mesma_crianca){mesmaCrianca(r.mesma_crianca,alvo,subst);return}if(r.pa_confirmar){paConfirmar(r,alvo,subst);return}/* v50 (AVISAR_CONF) */
   var voltaBol=function(){delete F.ciente_outra;if(alvo=='m5')conferir();msg('m2','');$('f_boleta').focus()};
   // v44 (28/11): aviso na hora. A boleta é uma venda de outra vendedora, ou já tem registro de outra vendedora: nada é apagado; ela confere o número.
   if(r.de_outra){$(alvo).innerHTML='<div class="dup"><b>A boleta '+esc(b)+' é uma venda da '+esc(r.vendedora)+'</b> ('+esc(r.quando)+(r.pecas?': '+esc(r.pecas):'')+'). Confira o número no cupom.<button class="btn" type="button" id="corr">Vou corrigir a boleta</button><button class="btn sec" type="button" id="eessa">É essa mesmo: o atendimento foi meu</button></div>';
@@ -1338,7 +1339,55 @@ window.addEventListener('beforeunload',function(e){if((F.transcricao||F.boleta)&
 document.addEventListener('visibilitychange',function(){if(document.visibilityState=='hidden'&&$('s3').style.display=='none')guarda()});
 (function(){try{var r=JSON.parse(ls('bbvoz_rasc')||'null');if(!r||Date.now()-r.t>12*3600e3)return;var d=document.createElement('div');d.className='card dup';d.innerHTML='<b>Tem um registro não salvo'+(r.F.boleta?' (boleta '+esc(r.F.boleta)+')':'')+'.</b><button class="btn" type="button" id="rcont">Continuar de onde parei</button><button class="btn sec" type="button" id="rdesc">Descartar</button>';$('s1').insertBefore(d,$('s1').firstChild);
  $('rcont').onclick=function(){F=r.F;FI=r.FI;feitas=r.feitas||[];pulou=!!r.pulou;d.remove();if(pulou)final('');else proxima()};$('rdesc').onclick=function(){salvo();d.remove()}}catch(e){}})();
-function zera(){salvo();F=novoF();if(EU)F.vendedora=EU.nome;FI=null;feitas=[];pulou=false;atual=null;apresentar=false;porVoz=false;basOutros=false;$('txt').value='';$('i_boleta').value='';$('i_cpf').value='';$('ficha').style.display='none';vapiMostra(null);msg('mf','');msg('m1','');modoNc();show('s1')}
+// v90 (ANALISE_HORA, quem.ana): o Claude confere o registro com a venda enquanto ela confere os campos; ela responde tudo na mesma tela.
+var ANA=null;
+function anaCtx(){var f=F||{};return{transcricao:f.transcricao||'',cliente_nome:f.cliente_nome||'',relacao:f.relacao||'',para:f.para||'',tipo:f.tipo||'',ocasiao:f.ocasiao||'',
+ criancas:(f.criancas||[]).map(function(c){return{apelido:c.apelido||'',sexo:c.sexo||'',idade_meses:c.idade_meses,tamanho:c.tamanho||'',nascido:c.nascido||'sim',compra:c.compra||'',conhecida:!!c.conhecida}}),
+ nao_levou:(f.nao_levou||[]).map(function(n){return{peca:n.peca||'',motivo:n.motivo||''}}),faltou:f.faltou||'',faltou_itens:(f.faltou_itens||[]).map(function(n){return{peca:n.peca||n.descricao||''}})}}
+function anaInicia(){if(!Q.ana||F.nao_compra)return;var b=dig(F.boleta);if(!b||b.length>6){ANA=null;anaRender();return}
+ var me=ANA={boleta:('000000'+b).slice(-6),st:'busy',resp:{},cri:(F.criancas||[]).map(function(c){return String(c.apelido||'')})};anaRender();
+ api({voz:'analise',d:{boleta:b,ctx:anaCtx()}}).then(function(r){if(ANA!==me)return;me.st=r&&r.ok?'ok':r&&r.sem_venda?'sem':r&&r.cancelada?'canc':r&&r.off?'off':'erro';if(r&&r.ok)me.r=r;anaRender()}).catch(function(){if(ANA===me){me.st='erro';anaRender()}})}
+function anaRender(){var e=$('anab');if(!e)return;if(!Q.ana||F.nao_compra||!ANA||ANA.st=='off'||ANA.st=='canc'){e.style.display='none';e.innerHTML='';return}
+ var ba=('000000'+dig($('f_boleta')&&$('s2').style.display!='none'?$('f_boleta').value:F.boleta)).slice(-6),h='',de=' <button class="link" type="button" data-ana="de_novo">Conferir de novo</button>';
+ if(!dig(ba))h='<b>Conferência com a venda</b><div>Digite a boleta para eu conferir com a venda.</div>';
+ else if(ANA.boleta!=ba)h='<b>Conferência com a venda</b><div>A boleta mudou para '+esc(ba)+'.</div><button class="btn sec" type="button" data-ana="de_novo">Conferir com a venda '+esc(ba)+'</button>';
+ else if(ANA.st=='busy')h='<span class="spin"></span> <b>Conferindo com a venda…</b> pode seguir conferindo os campos abaixo.';
+ else if(ANA.st=='sem')h='<b>Conferência com a venda</b><div>A venda desta boleta ainda não chegou ao sistema (o caixa leva uns 5 minutos). Pode salvar assim.</div>'+de;
+ else if(ANA.st=='erro')h='<b>Conferência com a venda</b><div>Não consegui conferir agora. Pode salvar assim.</div>'+de;
+ else{var r=ANA.r,ps=r.pontos||[];h=(r.bate=='bate'?'<b>✔ Conferi com a venda</b>':'<b class="av">⚠ Confira: '+(r.bate=='outra_venda'?'parece ser de outra venda':'algo não fecha com a venda')+'</b>')+
+  (r.entendi?'<div style="margin-top:6px"><span class="tr">Entendi assim:</span> '+esc(r.entendi)+'</div>':'');
+  ps.forEach(function(p,i){var rp=ANA.resp[i],sel=function(v){return rp===v?' style="background:var(--g,#1b6b4a);color:#fff"':''};h+='<div class="anap" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--softl)"><div><b>'+(i+1)+'.</b> '+esc(p.texto)+'</div><div class="chips" style="margin-top:6px">';
+   if(p.tipo=='corrigir'){var vv=anaRotulo(p);h+='<button class="chip" type="button" data-ana="cor" data-i="'+i+'"'+sel('corrigido: '+p.valor)+'>Corrigir para '+esc(vv)+'</button><button class="chip" type="button" data-ana="ok" data-i="'+i+'"'+sel('está certo')+'>Está certo assim</button>'}
+   else{(p.opcoes||[]).forEach(function(o,k){h+='<button class="chip" type="button" data-ana="op" data-i="'+i+'" data-k="'+k+'"'+sel(o)+'>'+esc(o)+'</button>'});
+    h+='</div><input class="anat" data-i="'+i+'" placeholder="ou escreva a resposta" maxlength="120" style="margin-top:6px" value="'+esc(rp&&(p.opcoes||[]).indexOf(rp)<0?rp:'')+'"><div>'}
+   h+='</div></div>'});
+  if(!ps.length&&r.bate=='bate')h+='<div class="tr" style="margin-top:6px">Nada para corrigir.</div>';h+='<div style="margin-top:6px">'+de+'</div>'}
+ e.innerHTML=h;e.style.display=''}
+function anaRotulo(p){var R={mae:'mãe',pai:'pai',avo:'avó/avô',tia:'tia/tio',madrinha:'madrinha',amiga:'amiga',outra:'outra pessoa',presente:'presente',uso:'uso próprio',ambos:'os dois',menina:'menina',menino:'menino'};
+ if(p.campo=='crianca_idade'){var m=Number(p.valor);return m<24?m+(m==1?' mês':' meses'):Math.floor(m/12)+' anos'}return R[p.valor]||p.valor}
+function anaAplica(p){lerForm();var c=p.crianca>=0?(F.criancas||[])[p.crianca]:null;if(c&&ANA.cri[p.crianca]!=null&&String(c.apelido||'')!=ANA.cri[p.crianca])c=null;
+ if(p.campo=='cliente_nome')F.cliente_nome=p.valor;else if(p.campo=='relacao')F.relacao=p.valor;else if(p.campo=='tipo')F.tipo=p.valor;
+ else if(c&&p.campo=='crianca_sexo')c.sexo=p.valor;else if(c&&p.campo=='crianca_idade'){c.idade_meses=Number(p.valor);c.nascido='sim'}else if(c&&p.campo=='crianca_tamanho')c.tamanho=p.valor;else return false;
+ var y=window.scrollY;preenche();window.scrollTo(0,y);return true}
+document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('[data-ana]');if(!b||!ANA)return;var a=b.getAttribute('data-ana'),i=Number(b.getAttribute('data-i')),p=ANA.r&&ANA.r.pontos?ANA.r.pontos[i]:null;
+ if(a=='de_novo'){lerForm();anaInicia();return}if(!p)return;
+ if(a=='cor'){if(anaAplica(p))ANA.resp[i]='corrigido: '+p.valor;else ANA.resp[i]='corrigir: '+p.valor}else if(a=='ok')ANA.resp[i]='está certo';else if(a=='op')ANA.resp[i]=(p.opcoes||[])[Number(b.getAttribute('data-k'))]||'';anaRender()});
+document.addEventListener('change',function(ev){var t=ev.target;if(!t||!t.classList||!t.classList.contains('anat')||!ANA)return;var v=String(t.value||'').trim();if(v)ANA.resp[Number(t.getAttribute('data-i'))]=v;anaRender()});
+$('f_boleta').addEventListener('input',function(){if(Q.ana&&ANA)anaRender()});
+function anaPacote(){var r=ANA.r||{};return{boleta:ANA.boleta,entendi:r.entendi||'',bate:r.bate||'',pontos:r.pontos||[],respostas:ANA.resp,modelo:r.modelo||'',ms:r.ms||0,custo:r.custo||0}}
+// v90 (LISTA_BOLETAS, quem.minhas): as boletas dela ainda sem registro, a mais recente primeiro; tocar começa o registro daquela boleta.
+var MINHAS={};
+function minhasPinta(c){var nm=EU&&EU.nome;if(!nm)return;var m=MINHAS[nm],box=document.createElement('div');box.id='minhasl';box.style.marginTop='10px';c.appendChild(box);
+ var pinta=function(){var x=MINHAS[nm]&&MINHAS[nm].r;if(!x){box.innerHTML='<div class="hint" style="text-align:left"><span class="spin"></span> Buscando as suas vendas sem registro…</div>';return}
+  var hj=x.hoje||[],an=x.antes||[],h='';if(!hj.length&&!an.length){box.innerHTML='<div class="hint" style="text-align:left">Nenhuma venda sua sem registro'+(x.erro?' (as de hoje não carregaram agora)':'')+'.</div>';return}
+  var li=function(o,quando){return'<button class="chip" type="button" data-minha="'+esc(o.boleta)+'" style="display:block;width:100%;text-align:left;margin:4px 0">'+esc(o.boleta)+' · '+esc(quando)+' · R$ '+Number(o.valor||0).toFixed(2).replace('.',',')+'</button>'};
+  h+='<label style="margin-top:0">Vendas para registrar</label>';if(hj.length)h+='<div class="tr" style="font-size:14px">Hoje</div>'+hj.map(function(o){return li(o,o.hora)}).join('');
+  if(an.length)h+='<div class="tr" style="font-size:14px;margin-top:6px">Dias anteriores</div>'+an.map(function(o){return li(o,String(o.data||'').split('-').reverse().slice(0,2).join('/')+(o.hora?' '+o.hora:''))}).join('');
+  if(x.erro)h+='<div class="hint" style="text-align:left;font-size:13px">As vendas de hoje não carregaram agora.</div>';box.innerHTML=h};
+ pinta();if(m&&Date.now()-m.t<60000)return;MINHAS[nm]={t:Date.now(),r:m&&m.r};api({voz:'minhas'}).then(function(r){MINHAS[nm]={t:Date.now(),r:r};if(EU&&EU.nome==nm&&document.body.contains(box))pinta()}).catch(function(){MINHAS[nm].t=0;if(!MINHAS[nm].r)box.innerHTML='<div class="hint" style="text-align:left">Não consegui buscar as suas vendas agora.</div>'})}
+document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('[data-minha]');if(!b)return;var bol=b.getAttribute('data-minha'),i=$('i_boleta');i.value=bol;i.dispatchEvent(new Event('input'));
+ Array.prototype.forEach.call(document.querySelectorAll('[data-minha]'),function(x){x.style.background=x===b?'var(--soft)':''});i.scrollIntoView({block:'center'})});
+function zera(){salvo();F=novoF();ANA=null;if($('anab'))$('anab').style.display='none';if(EU)F.vendedora=EU.nome;FI=null;feitas=[];pulou=false;atual=null;apresentar=false;porVoz=false;basOutros=false;$('txt').value='';$('i_boleta').value='';$('i_cpf').value='';$('ficha').style.display='none';vapiMostra(null);msg('mf','');msg('m1','');modoNc();show('s1')}
 $('denovo').onclick=function(){paraFala();paraOuvir();zera()};
 $('nova').onclick=function(){paraFala();zera();if(Q.rede){pintaQuem();return}comecaVenda()};
 </script>
