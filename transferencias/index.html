@@ -1979,7 +1979,7 @@ var LIGA = [['GATILHO_ATIVO', 'Pedir o que está zerado e tem doador', 'Todo có
   ['HISTORICO_PEDIDO', 'Histórico de cada pedido', 'Guarda cada mudança dos pedidos entre lojas e dos sacos na aba Historico da planilha. Desligado, para de guardar (o que já foi guardado fica).'],
   ['CONTAGEM_FRANQ', 'Abrir contagem em franquia pelo painel', 'Em "Abrir contagem de uma referência" (aba Contagens), aparecem também as franquias ligadas.'],
   ['PEDE_CONT_DONA', 'Contagem pedida pela dona da franquia', 'Mostra no painel da dona da franquia o bloco "Pedir uma contagem". Ela passa a ver isso assim que ligar.'],
-  ['CLIENTE_INTERESSADO', 'Cliente interessado do CRM', 'Quando a peça chega (saco de outra loja em Receber ou nota em A chegar), aparece quem pediu a peça no CRM, de qualquer loja, com a vendedora. No painel, a aba Hoje lista tudo o que está chegando com cliente esperando. Pelo código da referência e, marcado "talvez", pelo que a vendedora escreveu.'],
+  ['CLIENTE_INTERESSADO', 'Cliente interessado do CRM', 'Quando a peça chega (saco de outra loja em Receber ou nota em A chegar), aparece quem pediu a peça no CRM, de qualquer loja, com a vendedora. No painel, a aba Hoje lista tudo o que está chegando com cliente esperando. Pelo código da referência e, marcado "talvez", pelo que a vendedora escreveu. Em roupa, vale o tamanho pedido e também o que a criança vai usar daqui a dois meses (Parâmetros TAMANHO_IDADE, MESES_A_FRENTE e GRUPOS_NAO_VESTUARIO).'],
   ['OCR_ETIQUETA', 'Etiqueta escrita à mão (foto)', 'Na bipagem da contagem e da conferência da nota aparece o botão "Etiqueta escrita à mão": a vendedora tira a foto, o app lê o código ou a referência, cor e tamanho e ela confirma o produto antes de contar.'],
   ['NOTAS_A_CHEGAR', 'Notas a chegar', 'No painel (aba MX), abre a nota do fornecedor pelo número com o nosso código de cada item. Na loja própria, aparece a aba "A chegar" com as notas sem entrada no sistema e a conferência do que chegou (marcar, bipar, foto do defeito).'],
   ['NOTA_SEGURA', 'Nota a caminho segura a transferência', 'A loja zerou um código que vem numa nota do fornecedor emitida para ela e ainda sem entrada: a transferência desse código espera o prazo do giro (Parâmetros: NOTA_GIRO_CORTE, NOTA_DIAS_ALTO e NOTA_DIAS_BAIXO), contado da emissão. Passou o prazo, sai normal. Precisa de "Notas a chegar" ligado e dos três números preenchidos.'],
@@ -3162,7 +3162,7 @@ $('conteudo').addEventListener('keydown', function (e) { if (e.key == 'Enter' &&
 // isso já aparecer quem é a pessoa"; "os dois": loja e painel). Pelo código da referência e, marcado "talvez", pelo texto. ----------
 function hQuem(q) {
   return q.map(function (c) { return '<div class="cli"><span class="cliav">' + esc((c.cliente || '?').trim().charAt(0).toUpperCase()) + '</span><div><b>' + esc(c.cliente) + '</b>' + (c.como == 'talvez' ? ' <span class="pill av">talvez</span>' : '')
-    + '<div class="mu">pediu ' + esc(c.pediu) + ' · ' + esc(c.loja) + ', com ' + esc(c.vendedora) + (c.data ? ' em ' + dt(c.data) : '') + (c.avisar == 'sim' ? ' · quer ser avisada' : '') + '</div></div></div>'; }).join('');
+    + '<div class="mu">pediu ' + esc(c.pediu) + (c.idade ? ' · <b>' + esc(c.idade) + '</b>' : '') + ' · ' + esc(c.loja) + ', com ' + esc(c.vendedora) + (c.data ? ' em ' + dt(c.data) : '') + (c.avisar == 'sim' ? ' · quer ser avisada' : '') + '</div></div></div>'; }).join('');
 }
 function hInteressados(mapa, itens, onde) {
   if (!mapa) return ''; if (mapa._erro) return '<div class="aviso av">' + esc(mapa._erro) + '</div>';
