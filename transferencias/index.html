@@ -1447,8 +1447,10 @@ function fpGuarda(ped, P, movId) {
 function fpSep(ped) { return fAtivo('p' + ped); }
 function fpLimpa(ped, movId) { if (movId) lsSet('fm_' + movId, null); fSetAtivo('p' + ped, null); FPL[ped] = null; lsSet('fpl_' + ped, null); FPV.ped = null; FPV.conc = false; }
 // v2.36.1: há quanto tempo (ms) cada código foi bipado no saco; o servidor usa para a peça que chega atrasada (sem rede)
-function fpQi(x) { var r = {}, a = Date.now(); Object.keys((x && x.qt) || {}).forEach(function (k) { r[k] = Math.max(0, a - x.qt[k]); }); return r; }
-function fpAgenda(movId, tent) { clearTimeout(FPT); tent = tent || 0; FPT = setTimeout(function () { fApi('parte', { mov: movId, q: fm(movId).q, qi: fpQi(fm(movId)) }).catch(function () { if (tent < 30) FPT = setTimeout(function () { fpAgenda(movId, tent + 1); }, 5000); }); }, 800); } // v2.36.1: manda logo depois da peça (era 8 s) e tenta de novo se falhar
+function fpEvAdd(x, k, d) { x.ev = x.ev || []; x.ev.push({ i: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), k: k, d: d, t: Date.now() }); if (x.ev.length > 400) x.ev = x.ev.slice(-400); } // v2.36.1: cada peça posta ou tirada do saco vira um evento com hora
+function fpEv(x) { var a = Date.now(); return ((x && x.ev) || []).map(function (e) { return { i: e.i, k: e.k, d: e.d, a: Math.max(0, a - e.t) }; }); }
+function fpEvOk(movId, ev) { if (!ev || !ev.length) return; var ids = {}; ev.forEach(function (e) { ids[e.i] = 1; }); var x = fm(movId); x.ev = (x.ev || []).filter(function (e) { return !ids[e.i]; }); fmSet(movId, x); }
+function fpAgenda(movId, tent) { clearTimeout(FPT); tent = tent || 0; FPT = setTimeout(function () { var ev = fpEv(fm(movId)); fApi('parte', { mov: movId, q: fm(movId).q, ev: ev }).then(function () { fpEvOk(movId, ev); }).catch(function () { if (tent < 30) FPT = setTimeout(function () { fpAgenda(movId, tent + 1); }, 5000); }); }, 800); } // v2.36.1: manda logo depois da peça (era 8 s) e tenta de novo se falhar
 function fpMarca(x, l) {
   x.marcas = x.marcas || {}; var k = fNorm(l.sku); if (x.marcas[k]) return x.marcas[k];
   var mot = l.motivo || '', base = '', txt = '';
@@ -1546,7 +1548,7 @@ function lidoFSep(code) {
   if (EST.travadas.indexOf(String(l.ref)) >= 0) { bip(false); fb('REFERÊNCIA EM CONTAGEM', 'A ' + l.ref + ' está sendo contada: separe esta peça e bipe depois que a contagem acabar.', 'er'); return; }
   var k = fNorm(l.sku), c = x.q[k] || 0;
   if (c >= l.pendente) { bip(false); fb('A MAIS', nomeIt(l) + ' ' + l.tamanho + ': o pedido pede ' + l.pendente + '. Não envie esta.', 'av'); return; }
-  x.q[k] = c + 1; x.qt = x.qt || {}; x.qt[k] = Date.now(); fmSet(M.id, x); bip(true); fb('OK · ' + l.tamanho, nomeIt(l) + ' — ' + (c + 1) + ' de ' + l.pendente, 'ok'); fpAgenda(M.id);
+  x.q[k] = c + 1; fpEvAdd(x, k, 1); fmSet(M.id, x); bip(true); fb('OK · ' + l.tamanho, nomeIt(l) + ' — ' + (c + 1) + ' de ' + l.pendente, 'ok'); fpAgenda(M.id);
   if (!SCAN) render();
 }
 function fpMarcasPayload(L, x) {
@@ -1595,10 +1597,10 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.fpvolta) { if (d.fpvolta == 'lojas') FPV.loja = null; FPV.ped = null; FPV.conc = false; return fApi('estado').then(function (o) { EST = o.estado; render(); }).catch(function () { render(); }); }
   if (d.fpsep) return fpAbre(d.fpsep);
   if (d.fpleg) { if (!confirm('Cancelar esta saída aberta antes da versão nova? Nada sai do estoque.')) return; return fAcao('cancelar', { mov: d.fpleg }); }
-  if (d.fpmenos) { var Mq = fpSep(FPV.ped), xq = fm(Mq.id); xq.q[d.fpmenos] = (xq.q[d.fpmenos] || 0) - 1; if (xq.q[d.fpmenos] <= 0) delete xq.q[d.fpmenos]; fmSet(Mq.id, xq); fpAgenda(Mq.id); return render(); }
+  if (d.fpmenos) { var Mq = fpSep(FPV.ped), xq = fm(Mq.id); xq.q[d.fpmenos] = (xq.q[d.fpmenos] || 0) - 1; if (xq.q[d.fpmenos] <= 0) delete xq.q[d.fpmenos]; fpEvAdd(xq, d.fpmenos, -1); fmSet(Mq.id, xq); fpAgenda(Mq.id); return render(); }
   if (d.fpconc) { FPV.conc = true; window.scrollTo(0, 0); return render(); }
   if (d.fpvoltabip) { FPV.conc = false; return render(); }
-  if (d.fpguarda) { var Mg = fpSep(FPV.ped); clearTimeout(FPT); return fAcao('parte', { mov: Mg.id, q: fm(Mg.id).q, qi: fpQi(fm(Mg.id)) }).then(function (o) { if (o) { FPV.ped = null; render(); } }); }
+  if (d.fpguarda) { var Mg = fpSep(FPV.ped); clearTimeout(FPT); var evg = fpEv(fm(Mg.id)); return fAcao('parte', { mov: Mg.id, q: fm(Mg.id).q, ev: evg }).then(function (o) { if (o) { fpEvOk(Mg.id, evg); FPV.ped = null; render(); } }); }
   if (d.fpcancel) {
     var Mc2 = fpSep(FPV.ped), pc = FPV.ped, nb = fTot(fm(Mc2.id)); if (!confirm('Cancelar a separação do pedido ' + pc + '?' + (nb ? ' Isto apaga ' + nb + (nb == 1 ? ' peça bipada' : ' peças bipadas') + ' (fica uma cópia com o gestor).' : '') + ' Nada sai do estoque e o pedido continua como estava.')) return;
     clearTimeout(FPT); return fAcao('cancelar', { mov: Mc2.id, q: fm(Mc2.id).q }).then(function (o) { if (o) { fpLimpa(pc, Mc2.id); render(); } });
@@ -1608,7 +1610,7 @@ $('conteudo').addEventListener('click', function (e) {
     var tz = Lz.linhas.reduce(function (s, l) { return s + Math.min(xz.q[fNorm(l.sku)] || 0, l.pendente); }, 0);
     if (!confirm('Fechar a separação do pedido ' + pz + ' com ' + tz + ' peça(s) para ' + Lz.pedido.loja + '? Ninguém mais bipa nela; o estoque baixa quando a nota for informada.')) return;
     clearTimeout(FPT);
-    return fAcao('fecharSep', { mov: Mz.id, q: xz.q, qi: fpQi(xz), outros: {}, marcas: mz }).then(function (o) { if (o) { FPV.conc = false; delete FNL[Mz.id]; window.scrollTo(0, 0); return render(); } return fApi('pedido', { pedido: pz }).then(function (r) { fpGuarda(pz, r.ped, Mz.id); render(); }).catch(function () { }); });
+    return fAcao('fecharSep', { mov: Mz.id, q: xz.q, ev: fpEv(xz), outros: {}, marcas: mz }).then(function (o) { if (o) { FPV.conc = false; delete FNL[Mz.id]; window.scrollTo(0, 0); return render(); } return fApi('pedido', { pedido: pz }).then(function (r) { fpGuarda(pz, r.ped, Mz.id); render(); }).catch(function () { }); });
   }
   if (d.fpfim || d.fpmarcas) {
     var pf = FPV.ped, Mf2 = fpSep(pf), Lf = fpLinhas(pf), xf2 = fm(Mf2.id), mk = fpMarcasPayload(Lf, xf2); if (!mk) return;
@@ -1617,7 +1619,7 @@ $('conteudo').addEventListener('click', function (e) {
     var fica = Object.keys(mk).length;
     if (!confirm(d.fpfim ? 'Concluir a nota ' + nfp.trim() + ' com ' + tot2 + ' peça(s) para ' + Lf.pedido.loja + '?' + (fica ? ' ' + fica + ' linha(s) continuam pendentes no pedido.' : ' O pedido fica todo atendido.') : 'Registrar sem nota? Nada sai; ' + fica + ' linha(s) ficam marcadas e continuam pendentes.')) return;
     clearTimeout(FPT);
-    var req = d.fpfim ? fAcao('concluir', { mov: Mf2.id, q: xf2.q, qi: fpQi(xf2), outros: {}, nf: nfp.trim(), marcas: mk }) : fAcao('marcar', { pedido: pf, mov: Mf2.id, marcas: mk });
+    var req = d.fpfim ? fAcao('concluir', { mov: Mf2.id, q: xf2.q, ev: fpEv(xf2), outros: {}, nf: nfp.trim(), marcas: mk }) : fAcao('marcar', { pedido: pf, mov: Mf2.id, marcas: mk });
     return req.then(function (o) {
       if (o) { fpLimpa(pf, Mf2.id); return render(); }
       return fApi('pedido', { pedido: pf }).then(function (r) { fpGuarda(pf, r.ped, Mf2.id); render(); }).catch(function () { }); // o pedido pode ter mudado: atualiza as linhas
