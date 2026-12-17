@@ -1174,7 +1174,11 @@ function renderForn() {
 
 // ----- Contagem por referência -----
 function fGrade(id) { if (FGRADE[id]) return FGRADE[id]; var g = lsGet('fg_' + id); if (g) FGRADE[id] = g; return g; }
-function hFContagem() {
+function hFContagem() { // v2.36.1: o aviso do saco fica fixo no alto da contagem
+  var M = fAtivo('contagem'), h = hFContagem0();
+  return M && M.saco_aviso ? '<div class="aviso av" style="margin-bottom:8px"><b>Saco da separação.</b> ' + esc(M.saco_aviso) + '</div>' + h : h;
+}
+function hFContagem0() {
   var M = fAtivo('contagem');
   if (M) {
     var g = fGrade(M.id);
@@ -1442,7 +1446,7 @@ function fpGuarda(ped, P, movId) {
 }
 function fpSep(ped) { return fAtivo('p' + ped); }
 function fpLimpa(ped, movId) { if (movId) lsSet('fm_' + movId, null); fSetAtivo('p' + ped, null); FPL[ped] = null; lsSet('fpl_' + ped, null); FPV.ped = null; FPV.conc = false; }
-function fpAgenda(movId) { clearTimeout(FPT); FPT = setTimeout(function () { fApi('parte', { mov: movId, q: fm(movId).q }).catch(function () { }); }, 8000); }
+function fpAgenda(movId, tent) { clearTimeout(FPT); tent = tent || 0; FPT = setTimeout(function () { fApi('parte', { mov: movId, q: fm(movId).q }).catch(function () { if (tent < 30) FPT = setTimeout(function () { fpAgenda(movId, tent + 1); }, 5000); }); }, 800); } // v2.36.1: manda logo depois da peça (era 8 s) e tenta de novo se falhar
 function fpMarca(x, l) {
   x.marcas = x.marcas || {}; var k = fNorm(l.sku); if (x.marcas[k]) return x.marcas[k];
   var mot = l.motivo || '', base = '', txt = '';
