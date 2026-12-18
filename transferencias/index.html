@@ -218,6 +218,8 @@ function acao(nome, dados, msgOk) {
 // ---------- código da etiqueta (mesma tolerância do servidor e do CRM) ----------
 function codigos(c) { c = String(c || '').replace(/\D/g, ''); if (!c) return []; var a = c.replace(/^0+/, '') || '0', o = [a]; if (c.length == 12 || c.length == 14) { var b = c.slice(0, -1).replace(/^0+/, '') || '0'; if (o.indexOf(b) < 0) o.push(b); } return o; }
 function casa(c, sku) { return codigos(c).indexOf(String(sku).replace(/^0+/, '') || '0') >= 0; }
+// v2.37: na conferência da nota, o código de barras do fornecedor que a nota traz no item (Calfor) vale como a etiqueta do item
+function casaIt(c, x) { return casa(c, x.sku) || (x.eans || []).some(function (e) { return casa(c, e); }); }
 function nomeIt(i) { return [i.descricao, i.cor].filter(Boolean).join(' · '); }
 function refIt(i) { return i.ref ? '<span class="rf">' + esc(i.ref) + '</span> ' : ''; } // v2.16: referência na frente do nome, nas listas de peças da loja
 
@@ -2932,7 +2934,7 @@ function lidoConf(code) {
   if (!CONF.ref && CONF.defNovo && !CONF.defNovo.k) return lidoDefeito(n, code);
   var R = CONF.ref ? confRef(n, CONF.ref) : null;
   if (R && (R.passo == 2 || R.passo == 3)) {
-    var l = R.todas.filter(function (x) { return x.sku && casa(code, x.sku); })[0];
+    var l = R.todas.filter(function (x) { return x.sku && casaIt(code, x); })[0];
     if (l && !R.linhas.some(function (y) { return y.k == l.k; })) (CONF.add[R.ref] = CONF.add[R.ref] || []).push(l.k);
     if (!l) { // v2.32.2: código sem cadastro não entra na conferência; recusa na hora
       bip(false); var ref0 = R.ref;
@@ -2951,7 +2953,7 @@ function lidoConf(code) {
     confSalva(); if (!SCAN) { render(); var i = $('confcod'); i && i.focus(); } return;
   }
   if (R) { bip(false); avisoBip('NÃO BIPE AGORA', 'Passo 1: conte pela peça. A bipagem é o passo 2.', 'av'); return; }
-  var G = confGradeDe(n), ach = Object.keys(G).filter(function (r) { return G[r].some(function (x) { return x.sku && casa(code, x.sku); }); })[0];
+  var G = confGradeDe(n), ach = Object.keys(G).filter(function (r) { return G[r].some(function (x) { return x.sku && casaIt(code, x); }); })[0];
   if (ach) { fechaScanner(); CONF.ref = ach; if (!CONF.regs[ach]) CONF.regs[ach] = { passo: 1 }; confSalva(); render(); window.scrollTo(0, 0); return; }
   fechaScanner();
   api('confGrade', { nota: n.numero, codigo: code }).then(function (o) {
@@ -3049,7 +3051,7 @@ var NOTAP = null, NOTAF = 'todos';
 function confFotosLinks(f) {
   if (f && f.defeitos) return confFotosLinks(f.antigas || {}) + (f.defeitos.length ? '<div class="mu" style="margin-top:6px"><b>Peças com defeito (' + f.defeitos.length + '):</b>' + f.defeitos.map(function (d, i) { return '<div>' + (i + 1) + '. ' + esc(d.k) + ': ' + esc(d.desc) + ' · ' + (d.fotos || []).map(function (x, j) { return '<a href="' + esc(x.url) + '" target="_blank">' + esc(DEF_FOTOS[j][0]) + '</a>'; }).join(' · ') + '</div>'; }).join('') + '</div>' : '');
   var l = []; Object.keys(f || {}).forEach(function (k) { (f[k] || []).forEach(function (x) { if (x && x.url) l.push('<a href="' + esc(x.url) + '" target="_blank">' + esc(x.nome || 'foto') + '</a>'); }); }); return l.length ? '<div class="mu">Fotos: ' + l.join(' · ') + '</div>' : ''; }
-var COMO_TXT = { codigo_confira: ['código de cor igual, nome diferente: confira', 'av'], codigo: ['pelo código de cor', 'ok'], nome: ['pelo nome da cor', 'ok'], parcial: ['parte do nome: confira', 'av'], unica_cor: ['única cor do tamanho: confira', 'av'], ambiguo: ['mais de um código possível', 'er'], sem_ref: ['referência fora do cadastro', 'er'], sem_tamanho: ['tamanho fora do cadastro', 'er'], sem_cor: ['cor não encontrada', 'er'], codigo_prod: ['pelo código do produto', 'ok'], codigo_tam_confira: ['pelo código; o tamanho escrito na nota é outro: confira', 'av'], tam_texto: ['pela referência e cor do código e o tamanho escrito: confira', 'av'] }; // v2.36: Babo Uabu
+var COMO_TXT = { codigo_confira: ['código de cor igual, nome diferente: confira', 'av'], codigo: ['pelo código de cor', 'ok'], nome: ['pelo nome da cor', 'ok'], parcial: ['parte do nome: confira', 'av'], unica_cor: ['única cor do tamanho: confira', 'av'], ambiguo: ['mais de um código possível', 'er'], sem_ref: ['referência fora do cadastro', 'er'], sem_tamanho: ['tamanho fora do cadastro', 'er'], sem_cor: ['cor não encontrada', 'er'], codigo_prod: ['pelo código do produto', 'ok'], codigo_tam_confira: ['pelo código; o tamanho escrito na nota é outro: confira', 'av'], tam_texto: ['pela referência e cor do código e o tamanho escrito: confira', 'av'], calfor: ['pelo modelo e cor (tabela da Calfor)', 'ok'], calfor_confira: ['pelo modelo e cor (tabela da Calfor): confira', 'av'] }; // v2.36: Babo Uabu; v2.37: Calfor
 function hNotaPainel(p) {
   var on = paramV(p, 'NOTAS_A_CHEGAR') == 'sim';
   var h = '<div class="card" id="notap"><h2>Abrir nota do fornecedor pelo número</h2>';
@@ -3073,7 +3075,7 @@ function hNotaPainel(p) {
   if (b && b.pecas_bipadas) h += '<div class="mu" style="margin-top:8px"><b>O que a MX bipou na saída × a nota</b> (bipagem da MX, não é a conferência da loja): bipou ' + b.pecas_bipadas + ' de ' + b.pecas_nota + ' peças (' + b.pct_bipado + '%) · iguais ' + b.iguais + ' · só na nota ' + b.so_nota + ' · bipado e fora da nota ' + b.so_bip + '</div>'
     + '<details><summary>Código a código (' + b.linhas.length + ')</summary><div class="tabw"><table><tr><th>Código</th><th>Produto</th><th>Bipado</th><th>Na nota</th><th>Dif.</th></tr>' + b.linhas.map(function (x) { return '<tr><td>' + esc(x.sku) + '</td><td>' + esc(x.ref) + ' ' + esc(x.descricao) + ' ' + esc(x.cor) + ' ' + esc(x.tamanho) + '</td><td>' + x.bip + '</td><td>' + x.nota + '</td><td>' + (x.dif ? (x.dif > 0 ? '+' : '') + x.dif : '=') + '</td></tr>'; }).join('') + '</table></div></details>';
   else if (b) h += '<div class="mu" style="margin-top:8px">A MX não bipou nada desta nota na saída (no app dela).</div>';
-  var its = n.itens.filter(function (i) { var g = i.casou ? (/^(parcial|codigo_confira|unica_cor|codigo_tam_confira|tam_texto)$/.test(i.como) ? 'parcial' : 'ok') : 'nao'; return NOTAF == 'todos' || NOTAF == g; });
+  var its = n.itens.filter(function (i) { var g = i.casou ? (/^(parcial|codigo_confira|unica_cor|codigo_tam_confira|tam_texto|calfor_confira)$/.test(i.como) ? 'parcial' : 'ok') : 'nao'; return NOTAF == 'todos' || NOTAF == g; });
   h += '<details' + (NOTAF != 'todos' ? ' open' : '') + ' style="margin-top:10px"><summary>Todos os itens da nota, com o nosso código (' + n.itens.length + ')</summary><div class="lin"><select id="notaf"><option value="todos"' + (NOTAF == 'todos' ? ' selected' : '') + '>Todos os itens (' + n.itens.length + ')</option><option value="ok"' + (NOTAF == 'ok' ? ' selected' : '') + '>Casou</option><option value="parcial"' + (NOTAF == 'parcial' ? ' selected' : '') + '>Confira (parte do nome)</option><option value="nao"' + (NOTAF == 'nao' ? ' selected' : '') + '>Não casou</option></select></div>'
     + '<div class="tabw"><table><tr><th>Item</th><th>Na nota</th><th>Cor · tam. na nota</th><th>Qtd</th><th>Nosso código</th><th>Nossa cor</th><th>Como casou</th></tr>' + its.map(function (i) { var c = COMO_TXT[i.como] || [i.como, '']; return '<tr><td>' + i.n + '</td><td>' + esc(i.cprod) + ' ' + esc(i.xprod) + '</td><td>' + esc(i.cor_nota) + ' · ' + esc(i.tam) + (i.depara ? ' <span class="mu">(lida como ' + esc(i.depara) + ')</span>' : '') + '</td><td>' + i.qtd + '</td><td>' + (i.sku ? '<b>' + esc(i.sku) + '</b> ' + esc(i.descricao) : '—') + '</td><td>' + esc(i.cor) + '</td><td><span class="pill ' + c[1] + '">' + esc(c[0]) + '</span></td></tr>'; }).join('') + '</table></div></details>';
   return h + '</div>';
