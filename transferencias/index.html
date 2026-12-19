@@ -2724,8 +2724,12 @@ function confRefs(n) {
 }
 function confRef(n, r) { return confRefs(n).filter(function (x) { return x.ref == r; })[0]; }
 // Peça × etiqueta, tamanho a tamanho (a mesma regra da contagem, divContagem): o que não bate volta para uma recontagem.
+// v2.37.1 (Raphael, 19/12: "para a nota das galochas eu havia falado para deixar a bipagem como algo opcional"; "Isso só vale para
+// esse fornecedor"): nota com bip_opcional (Calfor) registra sem bipar; etiqueta não trava nem vai para recontagem. A diferença com a
+// nota continua igual.
+function bipOpc() { var n = chegNota(); return !!(n && n.bip_opcional); }
 function divConf(R) {
-  var o = R.todas.filter(function (l) { return (CONF.fis[l.k] || 0) != (CONF.eti[l.k] || 0); }).map(function (l) { return { l: l }; });
+  var o = bipOpc() ? [] : R.todas.filter(function (l) { return (CONF.fis[l.k] || 0) != (CONF.eti[l.k] || 0); }).map(function (l) { return { l: l }; });
   if ((CONF.outros[R.ref] || []).length) o.push({ outros: true });
   return o;
 }
@@ -2739,8 +2743,8 @@ function confCn(R) { return (CONF.regs[R.ref] || {}).cn || {}; }
 function difNota(R) { return R.todas.filter(function (l) { return (CONF.fis[l.k] || 0) != (l.nota || 0); }); }
 function confirmou(R, l) { var c = confCn(R)[l.k]; return c !== undefined && Number(c) == (CONF.fis[l.k] || 0); }
 function semConfirmar(R) { return difNota(R).filter(function (l) { return !confirmou(R, l); }); }
-function semEti(R) { return R.todas.filter(function (l) { return !l.semCodigo && (CONF.fis[l.k] || 0) > 0 && !(CONF.eti[l.k] || 0); }); }
-function divTudo(R) { var o = R.todas.filter(function (l) { var f = CONF.fis[l.k] || 0; return f != (CONF.eti[l.k] || 0) || f != (l.nota || 0); }).map(function (l) { return { l: l }; }); if ((CONF.outros[R.ref] || []).length) o.push({ outros: true }); return o; }
+function semEti(R) { if (bipOpc()) return []; return R.todas.filter(function (l) { return !l.semCodigo && (CONF.fis[l.k] || 0) > 0 && !(CONF.eti[l.k] || 0); }); }
+function divTudo(R) { var op = bipOpc(); var o = R.todas.filter(function (l) { var f = CONF.fis[l.k] || 0; return (!op && f != (CONF.eti[l.k] || 0)) || f != (l.nota || 0); }).map(function (l) { return { l: l }; }); if ((CONF.outros[R.ref] || []).length) o.push({ outros: true }); return o; }
 // v2.35 (revisão da v2.34; Raphael, 10/12: "Trava sempre"): etiqueta trocada trava também quando é só parte do tamanho (P contado 2,
 // 1 etiqueta de P e 1 de M). Todo tamanho com o nosso código precisa de tantas etiquetas daquele tamanho quantas peças contadas.
 // A linha da nota sem o nosso código fica de fora (não tem etiqueta para bipar). Etiqueta de outro produto sem peça contada a mais
@@ -2872,7 +2876,7 @@ function hConfRef(n, R) {
   var h = '<div class="lin" style="margin-top:0"><button class="btn sec pq" data-confrefvolta="1">← Todas as referências</button></div><h2>Contar: ' + esc(R.descricao) + '</h2>'
     + '<div class="mu">Ref ' + esc(R.ref) + ' · NF ' + esc(n.numero) + (R.fora ? ' · <b>não está na nota</b>' : '') + '. Conte só a mercadoria desta nota que chegou.</div>'
     + '<div class="aviso" style="margin-top:8px;background:#eef4ff;border-color:#c9dbff"><b>A nota diz que vêm ' + R.notaT + (R.notaT == 1 ? ' peça' : ' peças') + '</b> desta referência' + (R.notaT ? ': ' + esc(resumoNota(R)) : '') + '. Contadas até agora: <b>' + tf + '</b>.' + difTam(R) + '</div>';
-  var linEti = function (l) { var ne = CONF.eti[l.k] || 0, nf = CONF.fis[l.k] || 0, nt = l.nota || 0; return '<div class="item ' + (nf == ne && nf == nt ? 'vd' : 'vm') + '" data-cflin="' + esc(l.k) + '"><div class="nm"><div class="ds">' + nomeLinha(l) + (!l.nota ? ' <span class="pill av">fora da nota</span>' : '') + '</div><span class="tam">' + esc(l.tamanho) + '</span><div class="mu">contadas <b>' + nf + '</b> · bipadas <b>' + ne + '</b> · na nota <b>' + nt + '</b></div></div>' + (ne ? '<button class="btn sec pq" data-cfmb="' + esc(l.k) + '">− 1</button>' : '') + '<div class="ct">' + ne + '</div></div>'; }; // v2.34: os três lado a lado, verde quando batem
+  var linEti = function (l) { var ne = CONF.eti[l.k] || 0, nf = CONF.fis[l.k] || 0, nt = l.nota || 0; return '<div class="item ' + ((nf == ne || bipOpc()) && nf == nt ? 'vd' : 'vm') + '" data-cflin="' + esc(l.k) + '"><div class="nm"><div class="ds">' + nomeLinha(l) + (!l.nota ? ' <span class="pill av">fora da nota</span>' : '') + '</div><span class="tam">' + esc(l.tamanho) + '</span><div class="mu">contadas <b>' + nf + '</b> · bipadas <b>' + ne + '</b> · na nota <b>' + nt + '</b></div></div>' + (ne ? '<button class="btn sec pq" data-cfmb="' + esc(l.k) + '">− 1</button>' : '') + '<div class="ct">' + ne + '</div></div>'; }; // v2.34: os três lado a lado, verde quando batem
   var linOutros = '<div class="item"><div class="nm"><div class="ds">Etiquetas de outros produtos</div><span class="mu">' + esc(ou.join(', ')) + '</span></div><button class="btn sec pq" data-cfmo="' + id + '">− 1</button><div class="ct">' + ou.length + '</div></div>';
   if (!R.passo || R.passo == 1) {
     h += '<div class="aviso av" style="margin-top:10px"><b>Passo 1 de 2 · Contagem física.</b> Pegue cada peça e conte pela cor e pelo tamanho da própria roupa. Não bipe agora.</div>'
@@ -2886,7 +2890,7 @@ function hConfRef(n, R) {
       + dv.map(function (x) {
         if (x.outros) return linOutros;
         var l = x.l, nf = CONF.fis[l.k] || 0, ne = CONF.eti[l.k] || 0, nt = l.nota || 0;
-        return '<div class="item ' + (nf == ne && nf == nt ? 'vd' : 'vm') + '" data-cflin="' + esc(l.k) + '"><div class="nm"><div class="ds">' + nomeLinha(l) + '</div><span class="tam">' + esc(l.tamanho) + '</span>'
+        return '<div class="item ' + ((nf == ne || bipOpc()) && nf == nt ? 'vd' : 'vm') + '" data-cflin="' + esc(l.k) + '"><div class="nm"><div class="ds">' + nomeLinha(l) + '</div><span class="tam">' + esc(l.tamanho) + '</span>'
           + '<div class="lin" style="margin-top:6px"><span class="mu">Pela peça:</span><button class="btn sec pq" data-cfm="' + esc(l.k) + '">−</button><b>' + nf + '</b><button class="btn sec pq" data-cfp="' + esc(l.k) + '">+</button></div>'
           + '<div class="lin" style="margin-top:4px"><span class="mu">Etiquetas:</span>' + (ne ? '<button class="btn sec pq" data-cfmb="' + esc(l.k) + '">− 1</button>' : '') + '<b>' + ne + '</b></div>'
           + '<div class="lin" style="margin-top:4px"><span class="mu">Na nota:</span><b>' + nt + '</b></div>'
@@ -2899,9 +2903,9 @@ function hConfRef(n, R) {
       + (!dve.length && !se3.length && !sc3.length ? '<div class="aviso ok" style="margin-top:8px">Agora bateu tudo' + (difNota(R).length ? ' e a diferença com a nota está confirmada' : '') + '.</div>' : '')
       + '<div class="lin"><button class="btn ok" data-cfreg="' + id + '">Registrar contagem</button></div>';
   } else if (R.passo == 2) {
-    h += '<div class="aviso ok" style="margin-top:10px">Passo 1 concluído: ' + tf + (tf == 1 ? ' peça contada.' : ' peças contadas.') + '</div><div class="aviso av"><b>Passo 2 de 2 · Bipagem.</b> Agora bipe a etiqueta de cada peça contada.</div>'
+    h += '<div class="aviso ok" style="margin-top:10px">Passo 1 concluído: ' + tf + (tf == 1 ? ' peça contada.' : ' peças contadas.') + '</div>' + (bipOpc() ? '<div class="aviso av"><b>Passo 2 de 2 · Bipagem opcional nesta nota.</b> Pode bipar as etiquetas ou tocar direto em "Registrar contagem".</div>' : '<div class="aviso av"><b>Passo 2 de 2 · Bipagem.</b> Agora bipe a etiqueta de cada peça contada.</div>')
       + hBipConf('ou digite o código e Enter', 'Bipar etiquetas') + hOcrBtn('conf')
-      + '<div class="mu" style="margin-top:6px">Cada tamanho: contadas no passo 1, etiquetas bipadas e o que vem na nota. <b>Verde</b>: os três batem. <b>Vermelho</b>: alguma diferença; ao registrar, esses tamanhos vão para a recontagem.</div>'
+      + '<div class="mu" style="margin-top:6px">Cada tamanho: contadas no passo 1, etiquetas bipadas e o que vem na nota. <b>Verde</b>: ' + (bipOpc() ? 'contadas e nota batem.' : 'os três batem.') + ' <b>Vermelho</b>: alguma diferença; ao registrar, esses tamanhos vão para a recontagem.</div>'
       + R.linhas.map(linEti).join('') + (ou.length ? linOutros : '')
       + '<div class="mu" style="margin-top:8px">Contadas no passo 1: ' + tf + ' · etiquetas bipadas: ' + te + '</div>'
       + '<div class="lin"><button class="btn ok" data-cfreg="' + id + '">Registrar contagem</button><button class="btn sec" data-cfvolta="' + id + '" style="flex:0 0 auto">Voltar ao passo 1</button></div>';
@@ -3005,14 +3009,14 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.cfp || d.cfm) { var k = d.cfp || d.cfm; CONF.fis[k] = Math.max(0, (CONF.fis[k] || 0) + (d.cfp ? 1 : -1)); if (!CONF.fis[k]) delete CONF.fis[k]; }
   if (d.cfmb) { CONF.eti[d.cfmb] = Math.max(0, (CONF.eti[d.cfmb] || 0) - 1); if (!CONF.eti[d.cfmb]) delete CONF.eti[d.cfmb]; }
   if (d.cfmo && CONF.outros[d.cfmo]) { CONF.outros[d.cfmo].pop(); if (!CONF.outros[d.cfmo].length) delete CONF.outros[d.cfmo]; }
-  if (d.cffim) { if (!confirm('Concluir a contagem física com ' + R.fisT + ' peça(s)? Depois você vai bipar as etiquetas.')) return; reg.passo = 2; }
+  if (d.cffim) { if (!confirm('Concluir a contagem física com ' + R.fisT + ' peça(s)? ' + (bipOpc() ? 'Depois, bipar as etiquetas é opcional nesta nota.' : 'Depois você vai bipar as etiquetas.'))) return; reg.passo = 2; }
   if (d.cfvolta) reg.passo = 1;
   // v2.32.2 (Raphael, 08/12: "tem que dar opção para a loja de reabrir aquela conferência... ela poder alterar aquilo ali"):
   // a referência registrada volta ao passo 1 com o que já foi contado, bipado e lançado como defeito; registra de novo pelos mesmos passos
   if (d.cfconf && R) { reg.cn = reg.cn || {}; var lc = R.todas.filter(function (l) { return l.k == d.cfconf; })[0]; if (lc && confirmou(R, lc)) delete reg.cn[d.cfconf]; else reg.cn[d.cfconf] = CONF.fis[d.cfconf] || 0; } // v2.34
   if (d.cfreabre) { CONF.regs[R.ref] = { passo: 1 }; toast('Referência reaberta: acerte a contagem e registre de novo.', 'ok'); }
   if (d.cfreg) {
-    if (R.fisT > 0 && !R.etiT) { toast('Bipe as etiquetas das peças contadas: sem a bipagem a contagem não registra.', 'er'); return; } // v2.31.1: os dois passos são obrigatórios
+    if (R.fisT > 0 && !R.etiT && !bipOpc()) { toast('Bipe as etiquetas das peças contadas: sem a bipagem a contagem não registra.', 'er'); return; } // v2.31.1: os dois passos são obrigatórios (v2.37.1: menos na nota com bipagem opcional)
     var dv = divConf(R);
     if (divTudo(R).length && reg.passo == 2) { reg.passo = 3; reg.recontou = true; confSalva(); render(); window.scrollTo(0, 0); return; } // uma rodada de recontagem (v2.34: também o que difere da nota)
     var se = semEti(R); if (se.length) { toast('Bipe a etiqueta de ' + nomesL(se) + ': todo tamanho contado precisa da etiqueta bipada.', 'er'); return; } // v2.34: por tamanho (Raphael, 10/12: "Trava sempre")
