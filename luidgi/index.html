@@ -97,6 +97,81 @@ details.dob>:not(summary){margin-left:14px}
 .prest{display:grid;grid-template-columns:1fr 1fr 84px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--li)}
 .prest input{min-height:40px;padding:6px 8px}.prest .pill{grid-column:1/-1;justify-self:start}
 @media (max-width:420px){.param{grid-template-columns:1fr 90px 74px}}
+.item.vd,.item.vm{padding-left:8px;padding-right:8px;border-radius:8px;margin-top:4px}.item.vd{background:var(--okbg)}.item.vm{background:var(--erbg)}
+
+/* ===== v2.35 — visual novo (pedido dele, 16/12: "a tela está com cara de DOS em um mundo de windows 11"; "tem que ficar mais
+   amigável, mais fácil de ver e intuitivo"). Só aparência: nenhuma regra, botão ou texto mudou de lugar ou de função. No estilo do
+   Windows 11 (Fluent): fundo claro, cabeçalho branco, cartões com sombra leve, cantos arredondados, ícone em cada aba e, no
+   computador, as abas numa coluna à esquerda como nas Configurações do Windows. ===== */
+:root{--bg:#f3f4f6;--card:#fff;--tx:#1a1a1a;--mu:#5f6670;--li:#e4e7eb;--pri:#0f6cbd;--pri2:#115ea3;--ok:#107c41;--okbg:#e9f6ee;--er:#c42b1c;--erbg:#fdf0ef;--av:#8a5300;--avbg:#fff6e5;--chip:#f0f2f5;--sombra:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.05);--acbg:#ebf3fc}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1c;--card:#2b2b2b;--tx:#f3f3f3;--mu:#a8adb4;--li:#3a3a3a;--pri:#4cc2ff;--pri2:#62cdff;--ok:#6ccb8f;--okbg:#1e3326;--er:#ff99a4;--erbg:#3b2224;--av:#fcd36b;--avbg:#3a3020;--chip:#333;--sombra:0 1px 2px rgba(0,0,0,.3);--acbg:#1f3346}}
+html,body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body{background:var(--bg)}
+header{background:var(--card);color:var(--tx);padding:14px 18px 12px 66px;border-bottom:1px solid var(--li);box-shadow:var(--sombra)}
+@media (prefers-color-scheme:dark){header{background:var(--card)}}
+header::before{content:"L";position:absolute;left:16px;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--pri),#6a4bd8);color:#fff;font:700 17px/38px "Segoe UI",system-ui,sans-serif;text-align:center;letter-spacing:-.02em}
+header .marca{opacity:1;color:var(--mu);font-size:12px;letter-spacing:.02em;text-transform:none}
+header h1{font-size:20px;font-weight:600;letter-spacing:-.01em}
+header .sub{opacity:1;color:var(--mu)}
+#atualiza{border:1px solid var(--li);background:var(--card);color:var(--tx);border-radius:8px;padding:7px 14px;top:50%;transform:translateY(-50%);box-shadow:0 1px 1px rgba(0,0,0,.04)}
+#atualiza:hover{background:var(--chip)}
+nav{background:var(--bg);border-bottom:0;padding:10px 12px 6px;gap:4px}
+nav button{display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;color:var(--tx);border-radius:8px;padding:9px 12px;font-weight:500;cursor:pointer;transition:background .12s}
+nav button:hover{background:rgba(0,0,0,.05)}
+nav button.on{background:var(--card);color:var(--tx);box-shadow:var(--sombra);font-weight:600;position:relative}
+nav button.on::before{content:"";position:absolute;left:8px;right:8px;bottom:3px;height:3px;border-radius:2px;background:var(--pri)}
+@media (prefers-color-scheme:dark){nav button.on{color:var(--tx)}nav button:hover{background:rgba(255,255,255,.06)}}
+nav button.destaque{border:0;box-shadow:inset 0 0 0 2px var(--ok)}
+nav button.on.destaque{box-shadow:inset 0 0 0 2px var(--ok),var(--sombra)}
+nav .n{background:var(--er);border-radius:10px;font-weight:600}
+nav .ic{display:inline-flex;width:18px;height:18px;flex:0 0 18px;color:var(--pri)}
+nav .ic svg{width:18px;height:18px}
+main{padding:14px 14px 90px}
+.card{border:1px solid rgba(0,0,0,.06);border-radius:10px;box-shadow:var(--sombra);padding:16px 18px}
+@media (prefers-color-scheme:dark){.card{border-color:rgba(255,255,255,.06)}}
+.card h2{font-size:18px;font-weight:600;letter-spacing:-.01em}
+.card h3{font-weight:600}
+.item{border-top:1px solid var(--li);border-radius:0}
+.btn{border-radius:8px;font-weight:600;min-height:44px;box-shadow:0 1px 1px rgba(0,0,0,.08);cursor:pointer;transition:filter .12s,background .12s}
+.btn:hover{filter:brightness(1.07)}
+.btn:active{filter:brightness(.95)}
+.btn.sec{background:var(--card);border:1px solid #d1d5db;box-shadow:0 1px 1px rgba(0,0,0,.04)}
+.btn.sec:hover{background:var(--chip);filter:none}
+@media (prefers-color-scheme:dark){.btn.sec{border-color:#4a4a4a}}
+.btn.pq{min-height:34px;border-radius:6px}
+input,textarea,select{border-radius:6px;border:1px solid #d1d5db;border-bottom:2px solid #9aa1ab;transition:border-color .12s}
+input:focus,textarea:focus,select:focus{outline:0;border-bottom-color:var(--pri)}
+@media (prefers-color-scheme:dark){input,textarea,select{border-color:#4a4a4a;border-bottom-color:#777}}
+.aviso{border-radius:8px;border-left:4px solid transparent;font-size:15px}
+.aviso.er{border-left-color:var(--er)}.aviso.av{border-left-color:#e0a106}.aviso.ok{border-left-color:var(--ok)}
+.pill{font-weight:600;border-radius:6px;padding:2px 8px}
+.tam{border-radius:5px;background:var(--acbg);color:var(--pri2)}
+.barra{height:6px;border-radius:3px}.barra i{border-radius:3px}
+table{font-size:14px}
+th{background:var(--chip);color:var(--mu);font-weight:600;text-transform:none;letter-spacing:0;font-size:12.5px}
+tr:hover td{background:rgba(15,108,189,.04)}
+#toast{border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22)}
+.vazio::before{content:"✓";display:block;width:44px;height:44px;margin:0 auto 8px;border-radius:50%;background:var(--okbg);color:var(--ok);font:700 22px/44px system-ui}
+/* computador: as abas numa coluna à esquerda (como nas Configurações do Windows 11) e a tela mais larga */
+@media (min-width:1000px){
+  body{display:grid;grid-template-columns:250px minmax(0,1fr);grid-template-rows:auto 1fr}
+  header{grid-column:1/-1}
+  nav#abas{grid-column:1;flex-direction:column;align-self:start;position:sticky;top:0;max-height:100vh;overflow:auto;padding:14px 10px;gap:2px}
+  nav#abas[hidden]{display:none}
+  nav#abas[hidden]+main{grid-column:1/-1}
+  nav button{width:100%;justify-content:flex-start;padding:10px 12px}
+  nav button .n{margin-left:auto}
+  nav button.on::before{left:0;right:auto;top:10px;bottom:10px;width:3px;height:auto}
+  main{grid-column:2;max-width:1080px;width:100%;margin:0;padding:18px 28px 90px}
+}
+.interes{background:linear-gradient(180deg,#fff8e1,#fffdf5);border:1px solid #f3d27a;border-radius:10px;padding:10px 12px;margin:10px 0}
+@media (prefers-color-scheme:dark){.interes{background:#3a3020;border-color:#6b5421}}
+.interes-t{font-weight:700;margin-bottom:4px}.interes-p{padding:8px 0;border-top:1px solid var(--li)}.interes-p:first-of-type{border-top:0}
+.cli{display:flex;gap:10px;align-items:flex-start;margin-top:6px}.cliav{flex:0 0 30px;height:30px;border-radius:50%;background:var(--pri);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
+.ocrbox{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center}
+.ocrin{background:var(--card);width:100%;max-width:560px;border-radius:14px 14px 0 0;padding:18px;max-height:85vh;overflow:auto;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+@media (min-width:700px){.ocrbox{align-items:center}.ocrin{border-radius:12px}}
+.ocrop{width:100%;justify-content:flex-start;text-align:left;margin-top:8px}.ocrop small{display:block;font-weight:400;color:var(--mu);font-size:13px}
 </style>
 </head>
 <body>
@@ -109,7 +184,7 @@ details.dob>:not(summary){margin-left:14px}
 </div>
 <div id="toast"></div>
 <script>
-var EXEC = "https://script.google.com/macros/s/AKfycbzQ4yjx_kXDYnRQ6-PmSVEnS5GxZfz3eYVmKewYH8J2UpF_zkQvQ3gtMBOsAE6dBIkM/exec";
+var EXEC = 'https://script.google.com/macros/s/AKfycbzQ4yjx_kXDYnRQ6-PmSVEnS5GxZfz3eYVmKewYH8J2UpF_zkQvQ3gtMBOsAE6dBIkM/exec';
 var TOK = (location.hash.match(/t=([^&]+)/) || [])[1] || '';
 var RESP = 0, EST = null, PAINEL = null, FRANQ = null, FRANQ_ADM = null, ABA = null, LOJA_ADM = null, OCUP = false, SIMUL = null, NAO = null, BUSCA = null, FORN_ADM = null;
 function $(i) { return document.getElementById(i); }
@@ -181,7 +256,24 @@ function abasLoja() {
   if (!e.lancar) { e.lancar = (e.enviar || []).filter(function (l) { return l.status == 'de_acordo'; }); e.sair = (e.enviar || []).filter(function (l) { return l.status == 'romaneio'; }); e.saidas = []; e.prestadores = []; }
   return (e.tarefas ? [['hoje', 'Hoje', e.tarefas.length]] : []).concat([['separar', 'Separar', e.separar.reduce(function (s, l) { return s + l.itens.length; }, 0)], ['lancar', 'Lançar no sistema', e.lancar.length], ['sair', 'Saída da loja', e.sair.length + (e.passagem || []).filter(function (l) { return l.viaEtapa != 'saiu'; }).length], ['receber', 'Receber', e.receber.length]].concat(e.notas ? [['chegar', 'A chegar', CHEG ? CHEG.length : 0]] : []).concat([['contar', 'Contar', e.contar.length]]));
 }
-function render() { var r = render0_(); setTimeout(fotosObserva, 0); return r; } // v2.29: miniaturas das fotos da MX em blocos
+// v2.35 — ícone de cada aba (só desenho; o texto e o número da aba continuam iguais)
+var IC_ = {
+  hoje:'<path d="M4 6h16M4 12h16M4 18h10"/>', separar:'<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/>', lancar:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  sair:'<path d="M14 4h5v16h-5"/><path d="M10 12H3m3-3-3 3 3 3"/>', receber:'<path d="M10 4H5v16h5"/><path d="M21 12h-9m3-3-3 3 3 3"/>', contar:'<path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8"/>',
+  chegar:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>', levar:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
+  sacos:'<path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>', contagens:'<path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8"/>',
+  notas:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 14l2 2 4-4"/>', mx:'<path d="M4 20V9l5 3V9l5 3V5h6v15z"/>', cobrar:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+  ajustes:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', painel:'<path d="M15 6l-6 6 6 6"/>'
+};
+function decoraAbas() {
+  var a = $('abas'); if (!a || a.hidden) return;
+  Array.prototype.forEach.call(a.querySelectorAll('button'), function (b) {
+    if (b.querySelector('.ic')) return; var k = b.dataset.abp || b.dataset.ab || ''; var p = IC_[k] || IC_[{ estoque: 'sacos', entrada: 'receber', saida: 'sair', pedidos: 'separar', contagem: 'contar', devolucao: 'sair', datas: 'hoje', inicio: 'hoje' }[k]] || '<circle cx="12" cy="12" r="3"/>';
+    b.insertAdjacentHTML('afterbegin', '<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg></span>');
+    if (k == 'painel') b.firstChild.nextSibling.textContent = b.firstChild.nextSibling.textContent.replace(/^← /, '');
+  });
+}
+function render() { var r = render0_(); decoraAbas(); setTimeout(fotosObserva, 0); return r; } // v2.29: miniaturas das fotos da MX em blocos
 function render0_() {
   if (FRANQ && (FRANQ_ADM || !PAINEL)) return renderFranq();
   if (PAINEL && !LOJA_ADM && !FORN_ADM) return renderPainel();
