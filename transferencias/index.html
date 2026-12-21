@@ -2669,7 +2669,7 @@ carrega();
 // rodada), registrar. Contagem cega: a loja não vê a quantidade da nota. A lista do que contar é o cadastro da referência (vem do
 // servidor, confGrade). Peça de referência que não está na nota: bipada na lista, abre a contagem dela. Só envia com todas as
 // referências da nota registradas.
-var CHEG = null, CONF = null, CGRADE = {};
+var CHEG = null, CHEG_ERRO = null, CONF = null, CGRADE = {}; // v2.38: CHEG_ERRO = o banco de notas não respondeu
 // v2.32.6: conferência devolvida pelo Raphael para recontar (a nota toda ou só algumas referências)
 function devTxt(d) { return d ? '<div class="aviso er"><b>Devolvida para recontar' + (d.todas ? ': a nota toda' : ': ' + (d.refs.length == 1 ? 'ref ' : 'refs ') + d.refs.map(esc).join(', ')) + '.</b> ' + (d.todas ? 'Conte e bipe todas as referências de novo.' : 'As outras referências já estão registradas como foram enviadas: conte e bipe só ' + (d.refs.length == 1 ? 'esta' : 'estas') + ', depois envie.') + (d.motivo ? '<br>Motivo: ' + esc(d.motivo) : '') + '</div>' : ''; }
 function confVazia(n) { return { v: 2, nota: n.numero, ref: '', fis: {}, eti: {}, outros: {}, regs: {}, extras: [], semCad: {}, defeitos: [], defNovo: null, add: {}, abrirAdd: '', base: '', sujo: false }; }
@@ -2778,7 +2778,8 @@ function copiaTexto(t) {
   return Promise.resolve(velho());
 }
 function hChegar() {
-  if (!CHEG) { api('aChegar').then(function (o) { CHEG = o.aChegar || []; render(); }).catch(function (e) { toast(e.message, 'er'); }); return '<div class="card"><div class="mu">Carregando as notas…</div></div>'; }
+  if (!CHEG && CHEG_ERRO) return '<div class="card"><h2>A chegar</h2><div class="mu">' + esc(CHEG_ERRO) + '</div><p><button class="btn" onclick="CHEG_ERRO=null;render()">Tentar de novo</button></p></div>'; // v2.38: o banco de notas não respondeu
+  if (!CHEG) { api('aChegar').then(function (o) { CHEG = o.aChegar || []; CHEG_ERRO = null; render(); }).catch(function (e) { CHEG_ERRO = e.message; render(); }); return '<div class="card"><div class="mu">Carregando as notas…</div></div>'; }
   var n = chegNota();
   if (n) return hConferir(n);
   var h = hResumoConf() + '<div class="card" id="achegar"><h2>A chegar: notas emitidas para a loja' + (CHEG.length ? ': ' + CHEG.length : '') + '</h2><div class="mu">Notas que o fornecedor já emitiu para esta loja e que ainda não têm entrada no sistema. Quando a mercadoria chegar, toque em "Conferir o que chegou": cada referência é contada como na aba Contar (pela peça e depois bipando).</div>';
