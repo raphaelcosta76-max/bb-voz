@@ -203,11 +203,12 @@ function api(acao, dados) {
 }
 // v2.31: as respostas do painel que não são a carga vêm sem a lista de fotos da MX (semFotos): fica a que a página já tem.
 function guardaFotos(p) { (p.fornecedores || []).forEach(function (F) { if (F.semFotos) { var v = PAINEL && (PAINEL.fornecedores || []).filter(function (x) { return x.id == F.id; })[0]; F.fotos = v && v.fotos ? v.fotos : []; } }); return p; }
+var ACAO_ERRO = ''; // v2.38.1: a mensagem do último erro de ação
 function acao(nome, dados, msgOk) {
-  if (OCUP) return Promise.resolve(); OCUP = true; document.body.style.cursor = 'progress';
+  ACAO_ERRO = ''; if (OCUP) return Promise.resolve(); OCUP = true; document.body.style.cursor = 'progress';
   var conf = ''; // v2.32.1: nota já usada em outro pedido da mesma loja: o servidor pergunta e a página manda de novo se a pessoa confirmar
   return api(nome, dados).then(function (o) { if (o.estado) EST = o.estado; if (o.painel) PAINEL = guardaFotos(o.painel); if (o.franq) FRANQ = o.franq; render(); if (o.msg || msgOk) toast(o.msg || msgOk, 'ok'); return o; })
-    .catch(function (e) { var m = String(e.message || ''); if (m.indexOf('CONFIRMA_NOTA|') == 0) { conf = m.slice(14); return; } toast(e.message, 'er'); })
+    .catch(function (e) { var m = String(e.message || ''); if (m.indexOf('CONFIRMA_NOTA|') == 0) { conf = m.slice(14); return; } ACAO_ERRO = m; toast(e.message, 'er'); })
     .then(function (o) {
       OCUP = false; document.body.style.cursor = '';
       if (conf) { if (confirm(conf)) return acao(nome, Object.assign({}, dados, { confirmaNota: true }), msgOk); toast('Nada foi registrado. Confira o número da nota.', 'er'); return; }
@@ -2673,7 +2674,7 @@ var CHEG = null, CHEG_ERRO = null, CONF = null, CGRADE = {}; // v2.38: CHEG_ERRO
 // v2.32.6: conferência devolvida pelo Raphael para recontar (a nota toda ou só algumas referências)
 function devTxt(d) { return d ? '<div class="aviso er"><b>Devolvida para recontar' + (d.todas ? ': a nota toda' : ': ' + (d.refs.length == 1 ? 'ref ' : 'refs ') + d.refs.map(esc).join(', ')) + '.</b> ' + (d.todas ? 'Conte e bipe todas as referências de novo.' : 'As outras referências já estão registradas como foram enviadas: conte e bipe só ' + (d.refs.length == 1 ? 'esta' : 'estas') + ', depois envie.') + (d.motivo ? '<br>Motivo: ' + esc(d.motivo) : '') + '</div>' : ''; }
 function confVazia(n) { return { v: 2, nota: n.numero, ref: '', fis: {}, eti: {}, outros: {}, regs: {}, extras: [], semCad: {}, defeitos: [], defNovo: null, add: {}, abrirAdd: '', base: '', sujo: false }; }
-function confDoSalvo(n, pc) { return { v: 2, nota: n.numero, ref: '', fis: pc.fis || {}, eti: pc.eti || {}, outros: pc.outros || {}, regs: pc.regs || {}, extras: pc.extras || [], semCad: {}, defeitos: pc.defeitos || [], fotosVelhas: pc.fotosVelhas || {}, defNovo: null, add: pc.add || {}, abrirAdd: '', base: pc.quando, sujo: false, velho: pc.velho }; }
+function confDoSalvo(n, pc) { return { v: 2, nota: n.numero, ref: '', fis: pc.fis || {}, eti: pc.eti || {}, outros: pc.outros || {}, regs: pc.regs || {}, extras: pc.extras || [], semCad: {}, defeitos: pc.defeitos || [], fotosVelhas: pc.fotosVelhas || {}, defNovo: null, add: pc.add || {}, abrirAdd: '', base: pc.quando, sujo: false, velho: pc.velho, reconta: n.conferida ? n.conferida.quando : '' }; }
 // v2.32.3: linha da nota que antes não tinha o nosso código e agora tem (única cor do tamanho no cadastro): o contado e o
 // bipado na chave antiga passam para o código. Caso da 15815 na NF 9681 do Terraço (salva em 08/12).
 function confMigra(n, C) {
@@ -2683,7 +2684,12 @@ function confMigra(n, C) {
   });
   return C;
 }
-function confNova(n) { return confMigra(n, confNova0(n)); }
+// v2.38.1: nota já enviada (e não devolvida) abre na conferência feita; só reconta depois de confirmar. CONF.reconta = a hora da
+// conferência que a loja confirmou que vai refazer (o servidor confere). Contagem velha deste aparelho, de antes do envio, não vale.
+var VER_NOTA = '';
+function recontando(n) { var l = n.conferida && lsGet('conf_' + EST.loja + '_' + n.numero); return !!(l && l.v == 2 && l.reconta == n.conferida.quando); }
+function soVer(n) { return !!(n.conferida && !n.devolvida && !n.parcial && !recontando(n)); }
+function confNova(n) { var C = soVer(n) ? confVazia(n) : confNova0(n); if (n.conferida) C.reconta = n.conferida.quando; return confMigra(n, C); }
 function confNova0(n) {
   var loc = lsGet('conf_' + EST.loja + '_' + n.numero), pc = n.parcial;
   if (loc && loc.v != 2) loc = null; // marcado do jeito antigo (v2.30 e v2.31): não serve para a contagem cega
@@ -2777,17 +2783,31 @@ function copiaTexto(t) {
   if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return velho(); });
   return Promise.resolve(velho());
 }
+function quandoConf(q) { return dt(q) + ' às ' + String(q).slice(11, 16); }
+function hVerConf(n) { // v2.38.1: a conferência enviada, só para ver
+  var c = n.conferida, R = [], por = {}, nome = {}, desc = {};
+  n.itens.forEach(function (i) { nome[i.sku || ('?' + i.ref + '|' + i.cor + '|' + i.tamanho)] = i.cor + ' ' + i.tamanho; desc[String(i.ref).replace(/^0+/, '')] = i.descricao; });
+  c.itens.forEach(function (i) { var r = String(i.ref).replace(/^0+/, ''); if (!por[r]) { por[r] = { ref: r, nota: 0, contei: 0, bipei: 0, dif: [] }; R.push(por[r]); } var p = por[r]; p.nota += i.nota; p.contei += i.contei; p.bipei += i.bipei; if (i.nota != i.contei) p.dif.push((nome[i.k] || (i.k[0] == '?' ? 'item sem o nosso código' : 'código ' + i.k)) + ': nota ' + i.nota + ', contadas ' + i.contei); });
+  var det = String(c.email || '').split('\n').slice(3).join('\n').trim();
+  return '<div class="card" id="verconf"><div class="lin" style="margin-top:0"><button class="btn sec pq" data-confvolta="1">← Voltar às notas</button></div><h2>NF ' + esc(n.numero) + ' · ' + esc(n.fornecedor) + '</h2>'
+    + '<div class="aviso ok"><b>Esta nota já foi conferida.</b> Enviada em ' + quandoConf(c.quando) + ': <b>' + c.contadas + '</b> peças contadas e ' + c.bipadas + ' etiquetas bipadas, contra ' + c.pecas_nota + ' na nota. Não precisa contar de novo. A nota sai da lista quando a entrada dela aparecer no sistema.</div>'
+    + (det ? '<h3>Resultado</h3><div style="white-space:pre-wrap">' + esc(det) + '</div>' : '')
+    + '<h3>Por referência</h3>' + R.map(function (r) { return '<div class="item" data-verref="' + esc(r.ref) + '"><div class="nm"><div class="ds">' + esc(r.ref) + ' ' + esc(desc[r.ref] || '') + (r.nota ? '' : ' <span class="pill av">não está na nota</span>') + '</div><div class="nnota">Na nota: <b>' + r.nota + '</b> · contadas <b>' + r.contei + '</b> · etiquetas ' + r.bipei + '</div>' + (r.dif.length ? '<div class="mu">' + r.dif.map(esc).join('<br>') + '</div>' : '') + '</div></div>'; }).join('')
+    + (soVer(n) ? '<div style="border-top:2px solid var(--li);margin-top:12px;padding-top:10px"><button class="btn sec pq" data-confreconta="' + esc(n.numero) + '">Contar esta nota de novo</button></div>' : '') + '</div>';
+}
 function hChegar() {
   if (!CHEG && CHEG_ERRO) return '<div class="card"><h2>A chegar</h2><div class="mu">' + esc(CHEG_ERRO) + '</div><p><button class="btn" onclick="CHEG_ERRO=null;render()">Tentar de novo</button></p></div>'; // v2.38: o banco de notas não respondeu
   if (!CHEG) { api('aChegar').then(function (o) { CHEG = o.aChegar || []; CHEG_ERRO = null; render(); }).catch(function (e) { CHEG_ERRO = e.message; render(); }); return '<div class="card"><div class="mu">Carregando as notas…</div></div>'; }
   var n = chegNota();
   if (n) return hConferir(n);
+  var vn = VER_NOTA ? CHEG.filter(function (x) { return x.numero == VER_NOTA && x.conferida; })[0] : null;
+  if (vn) return hVerConf(vn);
   var h = hResumoConf() + '<div class="card" id="achegar"><h2>A chegar: notas emitidas para a loja' + (CHEG.length ? ': ' + CHEG.length : '') + '</h2><div class="mu">Notas que o fornecedor já emitiu para esta loja e que ainda não têm entrada no sistema. Quando a mercadoria chegar, toque em "Conferir o que chegou": cada referência é contada como na aba Contar (pela peça e depois bipando).</div>';
   if (!CHEG.length) return h + '<div class="vazio">Nenhuma nota a chegar.</div></div>';
   return h + CHEG.map(function (x) {
     var rs = refsDaNota(x);
     return hInteressados(x.interessados, x.itens, 'NF ' + x.numero) + '<div class="item"><div class="nm"><div class="ds">NF ' + esc(x.numero) + ' · ' + esc(x.fornecedor) + ' · ' + rs.length + (rs.length == 1 ? ' referência' : ' referências') + '</div><div class="mu">Emitida em ' + dt(x.emissao) + ' (há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') + ')' + (x.conferida ? ' · <b>conferência enviada em ' + dt(x.conferida.quando) + '</b>' : '') + (x.parcial && !x.devolvida ? ' · <b>salva no meio em ' + dt(x.parcial.quando) + ' ' + esc(String(x.parcial.quando).slice(11, 16)) + '</b> (' + esc(x.parcial.quem) + ')' : '') + '</div>' + devTxt(x.devolvida)
-      + '<div class="lin"><button class="btn pq" data-confabre="' + esc(x.numero) + '">' + (x.devolvida ? 'Recontar' : x.parcial ? 'Continuar a conferência' : x.conferida ? 'Conferir de novo' : 'Conferir o que chegou') + '</button>' + (x.conferida && x.conferida.email ? ' <button class="btn sec pq" data-confresumo="' + esc(x.numero) + '">Resumo para copiar</button>' : '') + '</div></div></div>';
+      + '<div class="lin"><button class="btn pq" data-conf' + (soVer(x) ? 'feita' : 'abre') + '="' + esc(x.numero) + '">' + (x.devolvida ? 'Recontar' : soVer(x) ? 'Ver a conferência' : x.conferida ? 'Continuar a recontagem' : x.parcial ? 'Continuar a conferência' : 'Conferir o que chegou') + '</button>' + (x.conferida && !x.devolvida && !soVer(x) ? ' <button class="btn sec pq" data-conffeita="' + esc(x.numero) + '">Ver a conferência enviada</button>' : '') + (x.conferida && x.conferida.email ? ' <button class="btn sec pq" data-confresumo="' + esc(x.numero) + '">Resumo para copiar</button>' : '') + '</div></div></div>';
   }).join('') + '</div>';
 }
 function hBipConf(ph, cam) { return '<div class="lin"><button class="btn" data-confcam="1">📷 ' + cam + '</button></div><div class="lin"><input id="confcod" inputmode="numeric" placeholder="' + ph + '" autocomplete="off"></div>'; }
@@ -2797,7 +2817,11 @@ function hSalvarConf() {
 function hConferir(n) {
   var h = '<div class="card" id="conferir">';
   if (!confGradeDe(n)) {
-    api('confGrade', { nota: n.numero }).then(function (o) { CGRADE[n.numero] = o.grade || {}; render(); }).catch(function (e) { toast(e.message, 'er'); CONF = null; render(); });
+    api('confGrade', { nota: n.numero }).then(function (o) { CGRADE[n.numero] = o.grade || {};
+      if (o.conferida && (!n.conferida || n.conferida.quando != o.conferida.quando)) { // v2.38.1: outro aparelho enviou depois que esta lista foi carregada
+        n.conferida = o.conferida; n.parcial = o.parcial; n.devolvida = o.devolvida; if (CONF && CONF.nota == n.numero && soVer(n)) { CONF = null; VER_NOTA = n.numero; }
+      }
+      render(); }).catch(function (e) { toast(e.message, 'er'); CONF = null; render(); });
     return h + '<div class="mu">Carregando as referências…</div></div>';
   }
   if (!CONF.ref) h += hInteressados(n.interessados, n.itens, 'NF ' + n.numero); // v2.35
@@ -2811,6 +2835,7 @@ function hConferir(n) {
   var pend = R.filter(function (x) { return x.passo == 'fim' && pendRef(x); }); // v2.34: registradas que ainda precisam de confirmação ou etiqueta
   h += '<div class="lin" style="margin-top:0"><button class="btn sec pq" data-confvolta="1">← Voltar às notas</button></div><h2>Conferir a NF ' + esc(n.numero) + ' · ' + esc(n.fornecedor) + '</h2>'
     + (CONF.velho ? '<div class="aviso av">A conferência salva antes era do jeito antigo e não vale para esta: conte de novo cada referência.</div>' : '') + devTxt(n.devolvida)
+    + (n.conferida && !n.devolvida ? '<div class="aviso av"><b>Recontagem.</b> Vale a conferência enviada em ' + quandoConf(n.conferida.quando) + ' (' + n.conferida.contadas + ' peças) até você enviar esta.</div>' : '')
     + '<div class="mu">Ao lado de cada referência, quantas peças a nota diz que vêm. Cada referência é contada como na aba Contar: <b>1)</b> conte pela peça, olhando a cor e o tamanho da roupa, sem bipar; <b>2)</b> bipe a etiqueta de cada peça; o que não bater volta para uma recontagem. Escolha a referência que vai contar agora. Chegou peça de referência que não está na lista? Bipe aqui: o app abre a contagem dela.</div>'
     + hBipConf('ou digite o código e Enter', 'Bipar etiqueta para abrir a referência')
     + '<div class="mu" style="margin-top:6px">' + R.length + ' referência(s) · contagem registrada em ' + feitas + '</div>'
@@ -2977,9 +3002,21 @@ function confAbreFora(n, o) { // abre a referência bipada na lista (da nota ou 
     confSalva(); render(); window.scrollTo(0, 0);
   }
 }
-function confDados(n) { return { nota: n.numero, fis: CONF.fis, eti: CONF.eti, outros: CONF.outros, regs: CONF.regs, extras: CONF.extras, semCad: CONF.semCad, defeitos: CONF.defeitos, fotosVelhas: CONF.fotosVelhas || {}, add: CONF.add }; }
+function confDados(n) { return { nota: n.numero, fis: CONF.fis, eti: CONF.eti, outros: CONF.outros, regs: CONF.regs, extras: CONF.extras, semCad: CONF.semCad, defeitos: CONF.defeitos, fotosVelhas: CONF.fotosVelhas || {}, add: CONF.add, reconta: CONF.reconta || '' }; }
+// v2.38.1: salvar ou enviar. Se outro aparelho já enviou a conferência desta nota, a loja escolhe: a contagem deste aparelho vira
+// recontagem, ou abre a conferência enviada.
+function mandaConf(nome, n) {
+  return acao(nome, confDados(n)).then(function (o) {
+    if (o || !/^a NF \d+ já foi conferida/.test(ACAO_ERRO)) return o;
+    return api('aChegar').then(function (r) {
+      CHEG = r.aChegar || []; var nn = chegNota(); if (!nn || !nn.conferida) { render(); return; }
+      if (confirm('A NF ' + nn.numero + ' já foi conferida: enviada em ' + quandoConf(nn.conferida.quando) + ', com ' + nn.conferida.contadas + ' peças contadas.\n\nOK = usar a contagem deste aparelho como recontagem (quando enviada, substitui a outra). Cancelar = ver a conferência enviada.')) { CONF.reconta = nn.conferida.quando; confSalva(); return acao(nome, confDados(nn)); }
+      CONF = null; VER_NOTA = nn.numero; render(); window.scrollTo(0, 0);
+    }).catch(function (e) { toast(e.message, 'er'); });
+  });
+}
 $('conteudo').addEventListener('click', function (e) {
-  var b = e.target.closest('[data-confabre],[data-confvolta],[data-confresumo],[data-confresumofecha],[data-confcopia],[data-confcod],[data-confcam],[data-confenvia],[data-confref],[data-confrefvolta],[data-confsalva],[data-cfp],[data-cfm],[data-cfmb],[data-cfmo],[data-cffim],[data-cfvolta],[data-cfreg],[data-cfreabre],[data-cfdenovo],[data-cfaddabre],[data-cfadd],[data-cfaddfecha],[data-cfdefnovo],[data-cfdefcancela],[data-cfdefrefaz],[data-cfdefsalva],[data-cfdefapaga],[data-cfoutrosim],[data-cfoutronao],[data-cfconf]'); if (!b || !EST || !CHEG) return; var d = b.dataset;
+  var b = e.target.closest('[data-confabre],[data-conffeita],[data-confreconta],[data-confvolta],[data-confresumo],[data-confresumofecha],[data-confcopia],[data-confcod],[data-confcam],[data-confenvia],[data-confref],[data-confrefvolta],[data-confsalva],[data-cfp],[data-cfm],[data-cfmb],[data-cfmo],[data-cffim],[data-cfvolta],[data-cfreg],[data-cfreabre],[data-cfdenovo],[data-cfaddabre],[data-cfadd],[data-cfaddfecha],[data-cfdefnovo],[data-cfdefcancela],[data-cfdefrefaz],[data-cfdefsalva],[data-cfdefapaga],[data-cfoutrosim],[data-cfoutronao],[data-cfconf]'); if (!b || !EST || !CHEG) return; var d = b.dataset;
   if ((d.cfoutrosim || d.cfoutronao) && CONF && CONF.pendOutro) { // v2.32.6
     var po = CONF.pendOutro; CONF.pendOutro = null;
     if (d.cfoutronao) toast('Descartada: a etiqueta ' + po.cod + ' não entrou na conferência.', 'ok');
@@ -2988,7 +3025,13 @@ $('conteudo').addEventListener('click', function (e) {
     confSalva(); render(); return;
   }
   if (d.confabre) { CONF = confNova(CHEG.filter(function (n) { return n.numero == d.confabre; })[0]); render(); window.scrollTo(0, 0); return; }
-  if (d.confvolta) { CONF = null; render(); return; }
+  if (d.conffeita) { VER_NOTA = d.conffeita; render(); window.scrollTo(0, 0); return; }
+  if (d.confreconta) {
+    var nr = CHEG.filter(function (x) { return x.numero == d.confreconta; })[0];
+    if (!confirm('A NF ' + nr.numero + ' já foi conferida em ' + quandoConf(nr.conferida.quando) + ', com ' + nr.conferida.contadas + ' peças contadas.\n\nContar de novo começa do zero, com todas as referências. Quando você enviar, a contagem nova substitui a de agora.\n\nQuer mesmo contar de novo?')) return;
+    VER_NOTA = ''; CONF = confNova(nr); render(); window.scrollTo(0, 0); return;
+  }
+  if (d.confvolta) { CONF = null; VER_NOTA = ''; render(); return; }
   if (d.confresumo) { RESUMO_NOTA = d.confresumo; render(); window.scrollTo(0, 0); return; }
   if (d.confresumofecha) { RESUMO_NOTA = ''; render(); return; }
   if (d.confcopia) { var tx = ($('resumotxt') || {}).value || ''; copiaTexto(tx).then(function (ok) { toast(ok ? 'Resumo copiado: cole no e-mail.' : 'Não consegui copiar: selecione o texto e copie.', ok ? 'ok' : 'er'); }); return; }
@@ -3029,7 +3072,7 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.cfdenovo) { if (!confirm('Contar esta referência de novo? O que foi contado e bipado nela é apagado, e os defeitos lançados dela também.')) return; var ksR = R.todas.map(function (l) { return l.k; }); CONF.defeitos = CONF.defeitos.filter(function (x) { return ksR.indexOf(x.k) < 0; }); R.todas.forEach(function (l) { delete CONF.fis[l.k]; delete CONF.eti[l.k]; }); delete CONF.outros[R.ref]; CONF.regs[R.ref] = { passo: 1 }; }
   if ((d.confsalva || d.confenvia) && CONF.defNovo) { toast('Termine ou cancele o defeito que está sendo lançado.', 'er'); return; }
   if (d.confsalva) {
-    return acao('conferenciaSalva', confDados(n)).then(function (o) {
+    return mandaConf('conferenciaSalva', n).then(function (o) {
       if (!o || !o.aChegar) return; CHEG = o.aChegar; var nn = chegNota();
       if (nn && nn.parcial) { var ref = CONF.ref; CONF = confMigra(nn, confDoSalvo(nn, nn.parcial)); CONF.ref = ref; lsSet('conf_' + EST.loja + '_' + CONF.nota, CONF); }
       render();
@@ -3040,7 +3083,7 @@ $('conteudo').addEventListener('click', function (e) {
     if (faltam.length) { toast('Falta registrar a contagem de: ' + faltam.map(function (x) { return x.ref; }).join(', ') + '.', 'er'); return; }
     if (pnd.length) { toast('Falta confirmar a diferença com a nota ou bipar etiqueta em: ' + pnd.map(function (x) { return x.ref; }).join(', ') + '.', 'er'); return; } // v2.34
     if (!confirm('Enviar a conferência da NF ' + n.numero + '? Depois de enviada não dá para mudar (só conferir de novo).')) return;
-    return acao('conferencia', confDados(n)).then(function (o) { if (o && o.aChegar) { lsSet('conf_' + EST.loja + '_' + n.numero, null); CHEG = o.aChegar; CONF = null; RESUMO_NOTA = n.numero; render(); window.scrollTo(0, 0); } });
+    return mandaConf('conferencia', n).then(function (o) { if (o && o.aChegar) { lsSet('conf_' + EST.loja + '_' + n.numero, null); CHEG = o.aChegar; CONF = null; RESUMO_NOTA = n.numero; render(); window.scrollTo(0, 0); } });
   }
   confSalva(); render();
 });
