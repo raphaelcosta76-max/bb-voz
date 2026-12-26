@@ -310,23 +310,24 @@ function hHoje() {
   var ord = 0;
   t.forEach(function (x) {
     if (x.ordem != ord) { ord = x.ordem; h += '<h3>' + ord + '. ' + NOME_ORD[ord] + ' <span class="pill av">' + t.filter(function (y) { return y.ordem == ord; }).length + '</span></h3>'; }
-    h += '<div class="item"><div class="nm"><div class="ds">' + esc(x.tipo) + ' · ' + esc(x.titulo) + '</div><div class="mu">' + esc(x.sub) + (x.dias > 0 ? ' · ' + (x.fora ? '<span class="pill er">há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') + '</span>' : 'há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias')) : '') + '</div></div><button class="btn sec pq" data-ir="' + x.aba + '">Abrir</button></div>';
+    h += '<div class="item"><div class="nm"><div class="ds">' + esc(x.tipo) + ' · ' + esc(x.titulo) + '</div><div class="mu">' + esc(x.sub) + (x.dias > 0 ? ' · ' + (x.fora ? '<span class="pill er">há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias') + '</span>' : 'há ' + x.dias + (x.dias == 1 ? ' dia' : ' dias')) : '') + '</div></div><button class="btn sec pq" data-ir="' + x.aba + '"' + (x.lote ? ' data-irl="' + esc(x.lote) + '"' : '') + '>Abrir</button></div>';
   });
   return h + '</div>';
 }
 $('conteudo').addEventListener('click', function (e) { var bp = e.target.closest('[data-abp]'); if (bp && PAINEL && !LOJA_ADM && !FORN_ADM && !FRANQ) { ABAP = bp.dataset.abp; render(); window.scrollTo(0, 0); } }); // v2.27: atalho de uma aba do painel para outra
-$('conteudo').addEventListener('click', function (e) { var b = e.target.closest('[data-ir]'); if (!b || !EST || EST.modo) return; ABA = b.dataset.ir; render(); window.scrollTo(0, 0); });
+$('conteudo').addEventListener('click', function (e) { var b = e.target.closest('[data-ir]'); if (!b || !EST || EST.modo) return; ABA = b.dataset.ir; render(); window.scrollTo(0, 0); var c = b.dataset.irl && document.querySelector('[data-lote="' + b.dataset.irl + '"]'); if (c) window.scrollTo(0, Math.max(0, c.getBoundingClientRect().top + window.pageYOffset - 12 - ($('abas').offsetHeight < 120 ? $('abas').offsetHeight : 0))); }); // v2.38.2: com vários sacos, abre no que foi tocado
 
 // ---------- Separar ----------
 function prog(L) { var p = lsGet('lote_' + L.id) || { cont: {}, bip: [] }; L.itens.forEach(function (i) { if (p.cont[i.id] > i.qtd) p.cont[i.id] = i.qtd; }); return p; }
 function hSeparar() {
-  var acum = (EST.acumulando || []).map(function (a) { return '<div class="mu">Na fila para ' + esc(a.paraNome) + ': ' + a.pecas + (a.pecas == 1 ? ' peça' : ' peças') + ' (desde ' + dt(a.desde) + '). Sai um lote de até ' + a.lote + ' peças por vez, primeiro o que mais vende.</div>'; }).join('');
+  var acum = (EST.acumulando || []).map(function (a) { return '<div class="mu">Na fila para ' + esc(a.paraNome) + ': ' + a.pecas + (a.pecas == 1 ? ' peça' : ' peças') + ' (desde ' + dt(a.desde) + '). ' + (a.sacos == 'todos' ? 'Saem todos, em lotes de até ' + a.lote + ' peças' : a.sacos > 1 ? 'Saem até ' + a.sacos + ' lotes por vez, de até ' + a.lote + ' peças cada' : 'Sai um lote de até ' + a.lote + ' peças por vez') + ', primeiro o que mais vende.</div>'; }).join('');
   if (!EST.separar.length) return '<div class="card"><div class="vazio">Nenhum lote para separar hoje.</div>' + acum + '</div>';
   return EST.separar.map(function (L) {
+    var irm = EST.separar.filter(function (x) { return x.paraNome == L.paraNome; }); // v2.38.2: mais de um saco para a mesma loja
     var p = prog(L), tot = 0, ok = 0;
     L.itens.forEach(function (i) { tot += i.qtd; ok += Math.min(p.cont[i.id] || 0, i.qtd); });
     var completo = ok == tot && tot > 0;
-    return '<div class="card" data-lote="' + L.id + '"><h2>Para ' + esc(L.paraNome) + '</h2><div class="mu">Liberado em ' + dt(L.liberado_em) + ' · ' + tot + ' peças. Bipe cada peça antes de fazer a transferência no sistema.</div>'
+    return '<div class="card" data-lote="' + L.id + '"><h2>Para ' + esc(L.paraNome) + (irm.length > 1 ? ' · saco ' + (irm.indexOf(L) + 1) + ' de ' + irm.length : '') + '</h2><div class="mu">Liberado em ' + dt(L.liberado_em) + ' · ' + tot + ' peças. Bipe cada peça antes de fazer a transferência no sistema.</div>'
       + '<div class="barra"><i style="width:' + (tot ? Math.round(100 * ok / tot) : 0) + '%"></i></div><div class="mu">' + ok + ' de ' + tot + ' bipadas</div>'
       + '<div class="lin"><button class="btn" data-bipar="' + L.id + '">📷 Bipar peças</button></div>'
       + '<div class="lin"><input data-cod="' + L.id + '" inputmode="numeric" placeholder="ou digite o código e Enter"></div>'
@@ -1082,10 +1083,10 @@ function hSimulacao(r, p) {
   var pr = r.proposta || { resumo: [] }, aplicada = !r.simulacao;
   var h = '<div class="card"><h2>' + (aplicada ? 'Remontagem aplicada' : 'Simulação da remontagem') + '</h2><div class="mu">' + (aplicada ? 'Os lotes abaixo já estão com as lojas.' : 'Nada foi gravado. Lista completa, item a item e lote a lote, na aba Simulacao da <a href="' + esc(p.planilha) + '" target="_blank">planilha</a>.') + ' Lotes desfeitos: ' + (r.desmontados || 0) + ' · pedidos novos: ' + (r.novos || 0) + ' · cancelados: ' + (r.cancelados || 0) + '.</div>';
   if (!pr.resumo.length) return h + (r.lotes && r.lotes.length ? '<div class="mu">' + r.lotes.map(esc).join('<br>') + '</div>' : '') + '</div>';
-  h += '<div class="tabw"><table><tr><th>Rota</th><th>Lote agora</th><th>Fila</th><th>Lotes</th><th>Normal</th><th>Isolado</th><th>Parado</th></tr>' + pr.resumo.map(function (x) { var c = x.pecas_por_categoria || {}; return '<tr><td>' + esc(x.rota) + '</td><td>' + x.lote_agora + ' de ' + x.tamanho_lote + '</td><td>' + x.fila + '</td><td>' + x.lotes_total + '</td><td>' + (c.normal || 0) + '</td><td>' + (c['tamanho isolado'] || 0) + '</td><td>' + (c.parado || 0) + '</td></tr>'; }).join('') + '</table></div>';
+  h += '<div class="tabw"><table><tr><th>Rota</th><th>Lote agora</th><th>Fila</th><th>Lotes</th><th>Normal</th><th>Isolado</th><th>Parado</th></tr>' + pr.resumo.map(function (x) { var c = x.pecas_por_categoria || {}; return '<tr><td>' + esc(x.rota) + '</td><td>' + x.lote_agora + (x.sacos_agora > 1 ? ' em ' + x.sacos_agora + ' lotes' : ' de ' + x.tamanho_lote) + '</td><td>' + x.fila + '</td><td>' + x.lotes_total + '</td><td>' + (c.normal || 0) + '</td><td>' + (c['tamanho isolado'] || 0) + '</td><td>' + (c.parado || 0) + '</td></tr>'; }).join('') + '</table></div>';
   pr.resumo.forEach(function (x) {
     if (!x.itens_lote.length) return;
-    h += '<details><summary>' + esc(x.rota) + ': lote de ' + x.lote_agora + ' peças</summary><div class="tabw"><table><tr><th>Produto</th><th>Tam.</th><th>Qtd</th><th>Categoria</th><th>Venda rede</th><th>Venda da cor na loja que recebe</th></tr>' + x.itens_lote.map(function (i) { return '<tr><td>' + esc(i.ref + ' ' + i.descricao + ' ' + i.cor) + (i.tipo == 'reposicao' ? ' <span class="pill">reposição</span>' : (i.tipo == 'grade' ? ' <span class="pill">juntar grade</span>' : '')) + '</td><td>' + esc(i.tamanho) + '</td><td>' + i.qtd + '</td><td>' + esc(i.categoria) + '</td><td>' + i.venda_rede + '</td><td>' + i.venda_cor_destino + '</td></tr>'; }).join('') + '</table></div></details>';
+    h += '<details><summary>' + esc(x.rota) + (x.sacos_agora > 1 ? ': ' + x.sacos_agora + ' lotes, ' : ': lote de ') + x.lote_agora + ' peças</summary><div class="tabw"><table><tr><th>Produto</th><th>Tam.</th><th>Qtd</th><th>Categoria</th><th>Venda rede</th><th>Venda da cor na loja que recebe</th></tr>' + x.itens_lote.map(function (i) { return '<tr><td>' + esc(i.ref + ' ' + i.descricao + ' ' + i.cor) + (i.tipo == 'reposicao' ? ' <span class="pill">reposição</span>' : (i.tipo == 'grade' ? ' <span class="pill">juntar grade</span>' : '')) + '</td><td>' + esc(i.tamanho) + '</td><td>' + i.qtd + '</td><td>' + esc(i.categoria) + '</td><td>' + i.venda_rede + '</td><td>' + i.venda_cor_destino + '</td></tr>'; }).join('') + '</table></div></details>';
   });
   return h + '</div>';
 }
