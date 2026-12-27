@@ -216,6 +216,24 @@ function acao(nome, dados, msgOk) {
     });
 }
 
+// v2.39: salva o número e espera a conferência com o moda UP, com o botão travado. A loja só fica sabendo se deu para conferir; o
+// resultado vai para o painel do Raphael. Sem resposta em 25 segundos, segue: o app confere de novo sozinho.
+function salvaRomaneio(lote, numero) {
+  if (OCUP) return Promise.resolve();
+  var bt = document.querySelector('[data-romok="' + lote + '"]'), cx = document.querySelector('[data-romst="' + lote + '"]'), inp = document.querySelector('[data-rom="' + lote + '"]');
+  var trava = function (on) { OCUP = on; document.body.style.cursor = on ? 'progress' : ''; [bt, inp].forEach(function (x) { if (x) x.disabled = on; }); if (cx) cx.hidden = !on; };
+  trava(true);
+  var espera = function (ms) { return new Promise(function (ok) { setTimeout(function () { ok(null); }, ms); }); };
+  return api('romaneio', { lote: lote, numero: numero }).then(function (o) {
+    var segue = o.confere ? Promise.race([api('romaneioConfere', { lote: lote }).catch(function () { return null; }), espera(window.__esperaRom || 25000)]) : Promise.resolve({ conferido: true });
+    return segue.then(function (r) {
+      trava(false); if (o.estado) EST = o.estado; render();
+      toast('Romaneio salvo. ' + (r && r.conferido ? '' : 'Não deu para conferir agora no moda UP; o app confere de novo sozinho. ') + 'Quando a mercadoria sair, dê a baixa na aba Saída da loja.', 'ok');
+      return o;
+    });
+  }).catch(function (e) { trava(false); toast(e.message, 'er'); });
+}
+
 // ---------- código da etiqueta (mesma tolerância do servidor e do CRM) ----------
 function codigos(c) { c = String(c || '').replace(/\D/g, ''); if (!c) return []; var a = c.replace(/^0+/, '') || '0', o = [a]; if (c.length == 12 || c.length == 14) { var b = c.slice(0, -1).replace(/^0+/, '') || '0'; if (o.indexOf(b) < 0) o.push(b); } return o; }
 function casa(c, sku) { return codigos(c).indexOf(String(sku).replace(/^0+/, '') || '0') >= 0; }
@@ -373,7 +391,7 @@ function hLancar() {
   if (!EST.lancar.length) return h + '<div class="card"><div class="vazio">Nada para lançar no sistema.</div></div>';
   return h + EST.lancar.map(function (L) {
     return '<div class="card"><h2>Para ' + esc(L.paraNome) + '</h2><div class="mu">' + pcs(L) + ' peças conferidas em ' + dt(L.de_acordo_em) + '</div>' + hBusco(L)
-      + '<label>Faça a transferência no sistema e digite o número do romaneio</label><div class="lin"><input data-rom="' + L.id + '" inputmode="numeric" placeholder="número do romaneio"><button class="btn" data-romok="' + L.id + '" style="flex:0 0 auto">Salvar</button></div>'
+      + '<label>Faça a transferência no sistema e digite o número do romaneio</label><div class="lin"><input data-rom="' + L.id + '" inputmode="numeric" placeholder="número do romaneio"><button class="btn" data-romok="' + L.id + '" style="flex:0 0 auto">Salvar</button></div><div class="aviso av" data-romst="' + L.id + '" role="status" style="margin-top:8px" hidden><b>Conferindo o romaneio no moda UP…</b> Aguarde alguns segundos.</div>'
       + hPecas(L) + '</div>';
   }).join('');
 }
@@ -426,16 +444,57 @@ function ajustaSaida(card) {
 $('conteudo').addEventListener('change', function (e) { var c = e.target.closest('[data-saida]'); if (c && e.target.tagName == 'SELECT') ajustaSaida(c); });
 
 // ---------- Receber: lotes a confirmar + situação de tudo que vem para a loja ----------
+// v2.39: quem recebe bipa o que chegou. A tela não diz se está certo ou errado: a comparação com o romaneio vai para o painel do Raphael.
+function progR(id) { return lsGet('rec_' + id) || { q: {}, nome: {}, ordem: [] }; }
+function totR(p) { return p.ordem.reduce(function (s, k) { return s + p.q[k]; }, 0); }
+function recPorId(id) { return (EST.receber || []).filter(function (l) { return l.id == id; })[0]; }
+function hBipaReceber(L) {
+  var p = progR(L.id), n = totR(p);
+  return '<h3>Bipe todas as peças que chegaram' + (n ? ' <span class="pill ok">' + n + (n == 1 ? ' bipada' : ' bipadas') + '</span>' : '') + '</h3><div class="lin"><button class="btn" data-rbip="' + L.id + '">📷 Bipar peças</button></div>'
+    + '<div class="lin"><input data-rcod="' + L.id + '" inputmode="numeric" placeholder="ou digite o código e Enter"></div>'
+    + p.ordem.map(function (k) { return '<div class="item"><div class="nm"><div class="ds">' + esc(p.nome[k] || 'Código ' + k) + '</div><div class="lin" style="margin-top:6px"><button class="btn sec pq" data-rmenos="' + L.id + '|' + esc(k) + '">− 1</button></div></div><div class="ct">' + p.q[k] + '</div></div>'; }).join('');
+}
+function somaR(p, k, n, nome) { if (!p.q[k]) { p.q[k] = 0; p.ordem.unshift(k); } p.q[k] += n; if (nome) p.nome[k] = nome; if (p.q[k] <= 0) { delete p.q[k]; p.ordem = p.ordem.filter(function (x) { return x != k; }); } }
+function lidoReceber(id, code) {
+  code = String(code || '').replace(/\D/g, ''); var L = recPorId(id); if (!L || !code) return;
+  var it = L.itens.filter(function (i) { return casa(code, i.sku); })[0], p = progR(id), k = it ? it.sku : code, nome = it ? (it.ref ? it.ref + ' ' : '') + nomeIt(it) + ' · ' + it.tamanho : '';
+  if (!it) Object.keys(p.alias || {}).forEach(function (a) { if (a == code) k = p.alias[a]; });
+  somaR(p, k, 1, nome); lsSet('rec_' + id, p); bip(true); fb('BIPADA', (p.nome[k] || 'Código ' + k) + ' (' + p.q[k] + ')', 'ok');
+  if (!it && !p.nome[k]) api('produto', { codigo: code }).then(function (o) { // peça de outro produto: mostra o nome e junta no código do cadastro
+    var x = o.produto; if (!x || !x.achou) return; var q = progR(id), n = q.q[code] || 0; if (!n) return;
+    if (x.sku != code) { somaR(q, code, -n); q.alias = q.alias || {}; q.alias[code] = x.sku; }
+    somaR(q, x.sku, x.sku != code ? n : 0, (x.ref ? x.ref + ' ' : '') + [x.descricao, x.cor].filter(Boolean).join(' · ') + ' · ' + x.tamanho); lsSet('rec_' + id, q);
+    if (SCAN) return fb('BIPADA', q.nome[x.sku] + ' (' + q.q[x.sku] + ')', 'ok');
+    var ae = document.activeElement, dig = ae && ae.dataset && ae.dataset.rcod == id ? ae.value : null; render(); // o leitor pode estar no meio do próximo código
+    if (dig != null) { var ni = document.querySelector('[data-rcod="' + id + '"]'); if (ni) { ni.value = dig; ni.focus(); } }
+  }).catch(function () { });
+}
+function salvaRecebido(id, dados) {
+  if (OCUP) return Promise.resolve();
+  var bs = document.querySelectorAll('[data-rec="' + id + '"], [data-rbip="' + id + '"], [data-rcod="' + id + '"], [data-rmenos^="' + id + '|"]'), cx = document.querySelector('[data-recst="' + id + '"]');
+  var trava = function (on) { OCUP = on; document.body.style.cursor = on ? 'progress' : ''; [].forEach.call(bs, function (x) { x.disabled = on; }); if (cx) cx.hidden = !on; };
+  trava(true);
+  var espera = function (ms) { return new Promise(function (ok) { setTimeout(function () { ok(null); }, ms); }); };
+  return api('recebido', dados).then(function (o) {
+    lsSet('rec_' + id, null);
+    return Promise.race([api('recebeConfere', { lote: id }).catch(function () { return null; }), espera(window.__esperaRom || 40000)]).then(function (r) {
+      trava(false); EST = (r && r.estado) || o.estado || EST; render();
+      toast('Recebido. Não dê a entrada no moda UP: ela sai por aqui.', 'ok');
+      return o;
+    });
+  }).catch(function (e) { trava(false); toast(e.message, 'er'); });
+}
 function hReceber() {
   var h = EST.receber.length ? EST.receber.map(function (L) {
     var pc = L.itens.reduce(function (s, i) { return s + i.qtd_bipada; }, 0);
     return '<div class="card"><h2>Do ' + esc(L.deNome) + '</h2>' + hInteressados(EST.interessados, L.itens) + '<div class="mu">Romaneio ' + esc(L.romaneio) + ' · saiu de lá em ' + dt(L.enviado_em) + (L.levou ? ' com ' + esc(L.levou) : '') + ' · ' + pc + ' peças</div>' + (L.deixado_em ? '<div class="aviso ok" style="margin-top:8px"><b>O Raphael registrou que este saco foi entregue aqui em ' + dt(L.deixado_em) + (L.deixado_com ? ', com ' + esc(L.deixado_com) : '') + '.</b> Confira e confirme o recebimento.</div>' : (L.viaTexto ? '<div class="aviso av" style="margin-top:8px">Este lote ' + esc(L.viaTexto) + '. Só confirme o recebimento quando ele chegar aqui.</div>' : ''))
       + '<details><summary>Peças</summary>' + L.itens.map(function (i) { return '<div class="item"><div class="nm"><div class="ds">' + refIt(i) + esc(nomeIt(i)) + '</div><span class="tam">' + esc(i.tamanho) + '</span></div><div class="ct">' + i.qtd_bipada + '</div></div>'; }).join('') + '</details>'
       + (L.comRaphael ? '<div class="aviso av" style="margin-top:8px"><b>Este saco está com o Raphael.</b> O botão Recebido aparece aqui depois que ele registrar a entrega. Se o saco já chegou, avise o Raphael.</div></div>'
-      : '<label>Dia em que chegou</label><input type="date" data-recd="' + L.id + '" value="' + hojeISO() + '" max="' + hojeISO() + '">'
+      : (EST.bipaReceber ? hBipaReceber(L) : '') + '<label>Dia em que chegou</label><input type="date" data-recd="' + L.id + '" value="' + hojeISO() + '" max="' + hojeISO() + '">'
       + '<label style="display:flex;gap:8px;align-items:center;color:var(--tx)"><input type="checkbox" data-dif="' + L.id + '" style="width:22px;min-height:22px"> Chegou diferente</label>'
       + '<textarea data-obs="' + L.id + '" placeholder="O que veio diferente? (opcional)" hidden></textarea>'
-      + '<div class="lin"><button class="btn ok" data-rec="' + L.id + '">Recebido</button></div><div class="mu" style="margin-top:6px">Dê a entrada no sistema normalmente. Aqui é só para registrar que chegou.</div></div>');
+      + '<div class="lin"><button class="btn ok" data-rec="' + L.id + '">' + (EST.bipaReceber ? 'Terminei de bipar: recebido' : 'Recebido') + '</button></div>'
+      + (EST.bipaReceber ? '<div class="aviso av" data-recst="' + L.id + '" role="status" style="margin-top:8px" hidden><b>Conferindo o romaneio no moda UP…</b> Aguarde alguns segundos.</div><div class="mu" style="margin-top:6px"><b>Não dê a entrada no moda UP.</b> Ela sai por aqui.</div>' : '<div class="mu" style="margin-top:6px">Dê a entrada no sistema normalmente. Aqui é só para registrar que chegou.</div>') + '</div>');
   }).join('') : '<div class="card"><div class="vazio">Nenhum lote a caminho para confirmar.</div></div>';
   return h + hForaDoApp() + hSituacao(); // lotes a confirmar primeiro (é a ação do dia)
 }
@@ -469,7 +528,7 @@ function hSituacao() {
   if (!g.length) return '<div class="card"><h2>O que vem para a sua loja</h2><div class="mu">Nada pedido para a sua loja agora.</div></div>';
   return '<div class="card"><h2>O que vem para a sua loja</h2><div class="mu">Cada peça pedida para cá e em que etapa está.</div>' + g.map(function (x) {
     return '<details data-grupo="' + x.grupo + '"' + (x.grupo == 'enviado' || x.grupo == 'nao_encontrado' ? ' open' : '') + '><summary><span class="pill ' + (COR_GRUPO[x.grupo] || '') + '">' + esc(x.rotulo) + '</span> ' + x.pecas + (x.pecas == 1 ? ' peça' : ' peças') + '</summary>'
-      + (x.dica ? '<div class="mu" style="margin-bottom:4px">' + esc(x.dica) + '</div>' : '')
+      + (x.dica ? '<div class="mu" style="margin-bottom:4px">' + esc(EST.bipaReceber ? x.dica.replace('marque "Recebido" acima e dê a entrada no sistema', 'bipe as peças acima; a entrada no moda UP sai por aqui') : x.dica) + '</div>' : '')
       + x.itens.map(function (i) {
         var info = [i.deNome ? 'do ' + i.deNome : '', i.romaneio ? 'romaneio ' + i.romaneio : '', i.data ? dt(i.data) : '', i.levou ? 'com ' + i.levou : ''].filter(Boolean).join(' · ');
         return '<div class="item"><div class="nm"><div class="ds">' + refIt(i) + esc(nomeIt(i)) + '</div><div><span class="tam">' + esc(i.tamanho) + '</span>' + (info ? '<span class="mu">' + esc(info) + '</span>' : '') + '</div>'
@@ -591,7 +650,7 @@ $('conteudo').addEventListener('click', function (e) {
     return acao('naoEncontrei', { lote: L2.id, item: it.id, faltam: f, vendeu: Number(vv), achou: Number(va) }).then(function (o) { if (o) NAO = null; render(); });
   }
   if (d.acordo) { var L3 = lotePorId(d.acordo), p3 = prog(L3); return acao('deAcordo', { lote: L3.id, cont: p3.cont, bip: p3.bip }, 'De acordo registrado. Agora faça a transferência no sistema.').then(function (o) { if (o) { lsSet('lote_' + L3.id, null); ABA = 'lancar'; render(); } }); }
-  if (d.romok) { var n = (document.querySelector('[data-rom="' + d.romok + '"]') || {}).value; return acao('romaneio', { lote: d.romok, numero: n }, 'Romaneio salvo. Quando a mercadoria sair, dê a baixa na aba Saída da loja.'); }
+  if (d.romok) { var n = (document.querySelector('[data-rom="' + d.romok + '"]') || {}).value; return salvaRomaneio(d.romok, n); }
   if (d.saiu) {
     var cs = b.closest('[data-saida]'), qv = function (a) { var x = cs.querySelector(a); return x ? x.value.trim() : ''; }, lev = qv('[data-lev]'), pr = qv('[data-prs]');
     if (!lev) { toast('Diga quem levou a mercadoria.', 'er'); return; }
@@ -607,6 +666,11 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.acerta) { if (!confirm('A peça que está no romaneio foi mesmo no saco? O lote do app passa a ficar igual ao romaneio.')) return; return acao('acertaLote', { div: d.acerta }); }
   if (d.desf) { if (!confirm('A mercadoria deste lote ainda está na loja? O lote volta para "esperando para sair".')) return; return acao('desfazSaida', { lote: d.desf }, 'Saída desfeita. O lote voltou para a lista de espera.'); }
   if (d.dif) { var ta = document.querySelector('[data-obs="' + d.dif + '"]'); ta.hidden = !b.checked; return; }
+  if (d.rbip) return abreScanner(function (c) { lidoReceber(d.rbip, c); });
+  if (d.rmenos) { var rm = d.rmenos.split('|'), pr = progR(rm[0]); somaR(pr, rm[1], -1); lsSet('rec_' + rm[0], pr); render(); return; }
+  if (d.rec && EST.bipaReceber) { var Lb = recPorId(d.rec) || {}, pb = progR(d.rec), nb = totR(pb); if (!nb) { toast('Bipe as peças do saco antes de confirmar.', 'er'); return; }
+    if (!confirm('Você bipou ' + nb + (nb == 1 ? ' peça' : ' peças') + ' do saco do romaneio ' + Lb.romaneio + '. Já bipou tudo o que chegou?')) return;
+    return salvaRecebido(d.rec, { lote: d.rec, data: document.querySelector('[data-recd="' + d.rec + '"]').value, diferente: document.querySelector('[data-dif="' + d.rec + '"]').checked, obs: document.querySelector('[data-obs="' + d.rec + '"]').value, bip: pb.ordem.map(function (k) { return { c: k, q: pb.q[k] }; }) }); }
   if (d.rec) { var dif = document.querySelector('[data-dif="' + d.rec + '"]').checked, Lr = (EST.receber || []).filter(function (l) { return l.id == d.rec; })[0] || {};
     if (!confirm('Confirmar que o saco ' + (Lr.romaneio ? 'do romaneio ' + Lr.romaneio + ' ' : '') + (Lr.deNome ? 'do ' + Lr.deNome + ' ' : '') + 'chegou aqui' + (dif ? ', diferente do esperado' : '') + '?')) return; // v2.27: toque errado não dá baixa
     return acao('recebido', { lote: d.rec, data: document.querySelector('[data-recd="' + d.rec + '"]').value, diferente: dif, obs: document.querySelector('[data-obs="' + d.rec + '"]').value }, 'Recebimento registrado.'); }
@@ -642,6 +706,7 @@ $('conteudo').addEventListener('click', function (e) {
 });
 $('conteudo').addEventListener('keydown', function (e) {
   if (e.key != 'Enter') return; var t = e.target, v = t.value.trim(); if (!v) return;
+  if (t.dataset.rcod) { var ir = t.dataset.rcod; lidoReceber(ir, v); render(); var nr = document.querySelector('[data-rcod="' + ir + '"]'); nr && nr.focus(); return; }
   if (t.dataset.cod) { lidoSeparar(lotePorId(t.dataset.cod), v); t.value = ''; render(); var n = document.querySelector('[data-cod="' + t.dataset.cod + '"]'); n && n.focus(); }
   if (t.dataset.livre) document.querySelector('[data-livreok]').click();
   if (t.dataset.vcod) { lidoVenda(contPorId(t.dataset.vcod), v); t.value = ''; render(); var mv = document.querySelector('[data-vcod="' + t.dataset.vcod + '"]'); mv && mv.focus(); }
@@ -720,28 +785,64 @@ function pLevar(p) {
   });
   h += '</div>';
   var cm = ac.filter(comigo);
-  h += '<div class="card" id="comigo"><h2>Está com você' + (cm.length ? ': ' + cm.length : '') + '</h2>' + (cm.length ? cm.map(function (x) {
+  h += '<div class="card" id="comigo"><h2>Está com você' + (cm.length ? ': ' + cm.length : '') + '</h2>' + (cm.length ? '<div class="mu">"Não saiu" volta o saco para a loja, se você marcou "Peguei" no saco errado.</div>' + cm.map(function (x) {
     var passo = x.via && x.viaEtapa == 'indo';
     return '<div class="item"><div class="nm"><div class="ds">' + esc(x.deNome) + ' → ' + esc(x.paraNome) + ' · ' + x.pecas + ' peças</div><div class="mu">Romaneio ' + esc(x.romaneio) + ' · você pegou em ' + dt(x.viaEtapa == 'saiu' ? x.via_saiu_em : x.enviado_em) + (passo ? ' · deixa no ' + esc(x.viaNome) + ', de passagem' : '') + '</div>'
-      + (passo ? '<div class="lin" style="margin-top:6px"><button class="btn ok pq" data-avia="' + x.id + '|chegou">Deixei no ' + esc(x.viaNome) + '</button></div>' : hDeixei(x, 'Deixei no')) + '</div></div>';
+      + (passo ? '<div class="lin" style="margin-top:6px"><button class="btn ok pq" data-avia="' + x.id + '|chegou">Deixei no ' + esc(x.viaNome) + '</button></div>' : hDeixei(x, 'Deixei no')) + hAlteraSaida(p, x) + '</div></div>';
   }).join('') : '<div class="mu">Nenhum saco com você.</div>') + '</div>';
   return h + hJaSairam(p);
 }
+// Desfazer ou corrigir a saída: em "Está com você" e em "Já saíram" (v2.39: o saco aparece em um lugar só, com os mesmos botões)
+function hAlteraSaida(p, x, extra) {
+  if (AFORM == x.id) return hFormSaidaAdm(p, x.id, x);
+  return '<div class="lin" style="margin-top:6px">'
+    + (!x.via || x.viaEtapa == 'indo' ? '<button class="btn sec pq" data-anaosaiu="' + x.id + '">Não saiu</button><button class="btn sec pq" data-aform="' + x.id + '">Corrigir</button>' : '') + (extra || '')
+    + (x.viaEtapa == 'saiu' ? '<button class="btn sec pq" data-avia="' + x.id + '|desfaz">Desfazer a última baixa</button>' : '') + '</div>';
+}
 // "Já saíram, esperando o destino confirmar": alterar o que a loja marcou (não saiu, corrigir, chegou ao Flamboyant)
 function hJaSairam(p) {
-  var ac = (p.aCaminho || []).filter(function (x) { return x.viaEtapa != 'na_loja'; });
+  var ac = (p.aCaminho || []).filter(function (x) { return x.viaEtapa != 'na_loja' && !comigo(x); }); // v2.39: o que está com o Raphael fica só em "Está com você" até "Deixei"
   return '<div class="card" id="jasairam"><h2>Já saíram, esperando o destino confirmar</h2><div class="mu">"Não saiu" volta o lote para a loja e "Corrigir" troca quem levou, o dia ou o frete.</div>' + (ac.length ? porLoja('r-saiu', ac, function (x) { return 'Para o ' + x.paraNome; }, function (x) {
     return '<div class="item"><div class="nm"><div class="ds">' + esc(x.deNome) + ' → ' + esc(x.paraNome) + ' · ' + x.pecas + ' peças</div><div class="mu">Romaneio ' + esc(x.romaneio) + ' · saiu em ' + dt(x.enviado_em) + (x.levou ? ' com ' + esc(x.levou) : ' · <b>sem quem levou</b>') + (x.frete ? ' · frete R$ ' + x.frete.toFixed(2).replace('.', ',') + (x.pago ? ' (pago)' : '') : '') + dias(x.dias) + ' · baixa dada ' + (x.reg == 'painel' ? 'por você' : 'pela loja') + (x.deixado_em ? ' · <b>deixado no destino em ' + dt(x.deixado_em) + '</b>' : '') + '</div>'
       + (x.via ? '<div class="mu"><span class="pill">passa pelo ' + esc(x.viaNome) + '</span> ' + esc(x.viaTexto) + (x.frete2 ? ' · frete do 2º trecho R$ ' + x.frete2.toFixed(2).replace('.', ',') + (x.pago2 ? ' (pago)' : '') : '') + '</div>' : '')
-      + (AFORM == x.id ? hFormSaidaAdm(p, x.id, x) : '<div class="lin" style="margin-top:6px">'
-        + (!x.via || x.viaEtapa == 'indo' ? '<button class="btn sec pq" data-anaosaiu="' + x.id + '">Não saiu</button><button class="btn sec pq" data-aform="' + x.id + '">Corrigir</button>' : '')
-        + (x.viaEtapa == 'indo' ? '<button class="btn ok pq" data-avia="' + x.id + '|chegou">Chegou ao ' + esc(x.viaNome) + '</button>' : '')
-        + (x.viaEtapa == 'saiu' ? '<button class="btn sec pq" data-avia="' + x.id + '|desfaz">Desfazer a última baixa</button>' : '') + '</div>') + '</div></div>';
-  }, resSacos()) : '<div class="mu">Nenhum saco a caminho.</div>') + '</div>';
+      + hAlteraSaida(p, x, x.viaEtapa == 'indo' ? '<button class="btn ok pq" data-avia="' + x.id + '|chegou">Chegou ao ' + esc(x.viaNome) + '</button>' : '') + '</div></div>';
+  }, resSacos()) : '<div class="mu">Nenhum saco esperando o destino confirmar.</div>') + '</div>';
 }
 // 3. Sacos: onde está cada saco, atrasos, lotes, o que cada loja fez, transferências fora do app
+// v2.39: romaneio digitado × saco bipado, lido no moda UP na hora. Diferente primeiro, depois o que falta conferir.
+function hConfRomaneio(p) {
+  if (!p.confRomaneio) return '';
+  var l = p.confRomaneio, dif = l.filter(function (x) { return !x.resolvida && (x.situacao == 'diferente' || x.situacao == 'destino_errado'); }), fal = l.filter(function (x) { return ['pendente', 'sem_resposta', 'nao_lancado'].indexOf(x.situacao) >= 0; }), ok = l.filter(function (x) { return x.situacao == 'confere' || x.resolvida; });
+  var hora = function (q) { return q ? dt(q) + ' ' + esc(String(q).slice(11, 16)) : ''; };
+  var linha = function (x, corpo) { return '<div class="item"><div class="nm"><div><b>Romaneio ' + esc(x.romaneio) + '</b> · ' + esc(x.rota) + '</div>' + corpo + '</div></div>'; };
+  var h = '<div class="card" id="confrom"><h2>Romaneio × saco, no moda UP</h2><div class="mu">Últimos 7 dias: ' + dif.length + (dif.length == 1 ? ' diferente' : ' diferentes') + ' · ' + fal.length + ' sem conferir ainda · ' + ok.length + (ok.length == 1 ? ' confere' : ' conferem') + '. A loja não vê este resultado.</div>';
+  h += dif.map(function (x) {
+    return linha(x, (x.situacao == 'destino_errado' ? '<div><span class="pill er">Destino errado</span> No moda UP este romaneio é para outra loja.</div>' : '')
+      + (x.dif || []).map(function (d) { var n = d.app - d.romaneio; return '<div><span class="pill er">' + (n > 0 ? 'Falta' : 'Sobra') + ' no romaneio: ' + Math.abs(n) + '</span> ' + esc(d.nome) + ' <span class="mu">saco ' + d.app + ' · romaneio ' + d.romaneio + '</span></div>'; }).join('') + '<div class="mu">Lido em ' + hora(x.quando) + '. Fecha sozinho quando o romaneio for corrigido no moda UP.</div>'); }).join('');
+  h += fal.map(function (x) { return linha(x, '<div><span class="pill av">' + (x.situacao == 'nao_lancado' ? 'Não está no moda UP' : 'Sem resposta do moda UP') + '</span> <span class="mu">' + (x.situacao == 'nao_lancado' ? 'Ainda não foi lançado, ou o número está errado. ' : '') + 'Última tentativa em ' + hora(x.tentou) + '; tenta de novo a cada 30 minutos.</span></div>'); }).join('');
+  if (ok.length) h += '<details><summary>Conferem (' + ok.length + ')</summary>' + ok.map(function (x) { return linha(x, '<div class="mu">' + (x.resolvida ? 'Diferença resolvida' : 'Igual ao saco') + ' · ' + hora(x.quando) + '</div>'); }).join('') + '</details>';
+  return h + '</div>';
+}
+// v2.39: o que a loja que recebeu bipou × romaneio do moda UP, e a entrada.
+var ENT_TXT = { lancando: ['av', 'Lançando a entrada'], lancada: ['ok', 'Entrada lançada pelo app'], manual: ['ok', 'Entrada já estava no moda UP'], recusada: ['er', 'O moda UP não aceitou a entrada'], sem_confirmacao: ['er', 'Entrada sem confirmação: confira no moda UP'] };
+function hLancaEntrada(x) {
+  return '<div class="lin" style="margin-top:6px">' + (x.lanca ? '<button class="btn ok pq" data-lent="' + x.lote + '|' + x.situacao + '">' + (x.situacao == 'diferente' ? 'Dar a entrada do romaneio inteiro' : 'Dar a entrada no moda UP') + '</button>' : '') + (x.lanca && x.situacao == 'diferente' ? '<button class="btn sec pq" data-naorec="' + x.lote + '">A loja vai bipar de novo</button>' : '') + '</div>';
+}
+function hRecebeBipado(p) {
+  if (!p.recebeBipado) return '';
+  var l = p.recebeBipado, fez = function (x) { return x.situacao == 'confere' && (x.entrada == 'lancada' || x.entrada == 'manual'); }, ab = l.filter(function (x) { return !fez(x); }), ok = l.filter(fez), or = { diferente: 0, confere: 1 };
+  ab.sort(function (a, b) { return (a.situacao in or ? or[a.situacao] : 2) - (b.situacao in or ? or[b.situacao] : 2); });
+  var linha = function (x) {
+    var e = ENT_TXT[x.entrada], s = { diferente: ['er', 'Diferente'], confere: ['ok', 'Bate com o romaneio'], nao_lancado: ['av', 'Romaneio não está no moda UP'] }[x.situacao] || ['av', 'Sem resposta do moda UP'];
+    return '<div class="item"><div class="nm"><div><b>Romaneio ' + esc(x.romaneio) + '</b> · ' + esc(x.rota) + '</div><div><span class="pill ' + s[0] + '">' + s[1] + '</span> ' + (e ? '<span class="pill ' + e[0] + '">' + e[1] + '</span> ' : '') + '<span class="mu">' + x.bipadas + (x.bipadas == 1 ? ' peça bipada' : ' peças bipadas') + ' · ' + dt(x.quando) + ' ' + esc(String(x.quando).slice(11, 16)) + '</span></div>'
+      + (x.dif || []).map(function (d) { var n = d.chegou - d.romaneio; return '<div><span class="pill er">' + (n < 0 ? 'Faltou ' : 'Sobrou ') + Math.abs(n) + '</span> ' + esc(d.nome) + ' <span class="mu">chegou ' + d.chegou + ' · romaneio ' + d.romaneio + ' · saco na origem ' + d.saco + '</span></div>'; }).join('')
+      + (x.avisou ? '<div><span class="pill av">A loja marcou "Chegou diferente"</span>' + (x.obs ? ' ' + esc(x.obs) : ' <span class="mu">não escreveu o quê</span>') + '</div>' : '') + (x.erro ? '<div class="mu">' + esc(x.erro) + '</div>' : '') + hLancaEntrada(x) + '</div></div>';
+  };
+  return '<div class="card" id="recbip"><h2>O que chegou × romaneio</h2><div class="mu">Últimos 7 dias, bipado pela loja que recebeu. Ela não vê a diferença.</div>' + (ab.length ? ab.map(linha).join('') : '<div class="mu">Nenhum saco esperando você.</div>')
+    + (ok.length ? '<details><summary>Conferem e já têm entrada (' + ok.length + ')</summary>' + ok.map(linha).join('') + '</details>' : '') + '</div>';
+}
 function pSacos(p) {
-  var h = hOnde(p) + hLinhaSaco(p) + hHistorico(p); // v2.29: histórico de cada pedido
+  var h = hConfRomaneio(p) + hRecebeBipado(p) + hOnde(p) + hLinhaSaco(p) + hHistorico(p); // v2.29: histórico de cada pedido
   h += '<div class="card" id="atrasos"><h2>Atrasos</h2>' + (p.atrasos.length ? '<div class="tabw"><table><tr><th>Etapa</th><th>Onde</th><th>Dias</th><th>Detalhe</th></tr>' + p.atrasos.map(function (a) { return '<tr><td><span class="pill er">' + esc(a.tipo) + '</span></td><td>' + esc(a.rota) + '</td><td>' + a.dias + '</td><td>' + esc(a.detalhe) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nenhum atraso.</div>') + '</div>';
   h += '<div class="card"><h2>Lotes (30 dias)</h2>' + (p.lotes.length ? '<div class="tabw"><table><tr><th>Rota</th><th>Situação</th><th>Peças</th><th>Liberado</th><th>Romaneio</th><th>Saiu</th><th>Quem levou</th><th>Entrada</th></tr>' + p.lotes.map(function (l) { return '<tr><td>' + esc(l.rota) + '</td><td>' + esc(ST_LOTE[l.status] || l.status) + (l.nao_encontradas ? ' <span class="pill er">' + l.nao_encontradas + ' não encontrada(s)</span>' : '') + '</td><td>' + l.pecas + '</td><td>' + dt(l.liberado_em) + '</td><td>' + (l.id ? '<button class="lnk" data-saco="' + esc(l.id) + '">' + esc(l.romaneio || 'ver') + '</button>' : esc(l.romaneio || '')) + '</td><td>' + dt(l.enviado_em) + '</td><td>' + esc(l.levou || '') + '</td><td>' + dt(l.entrada_em) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="mu">Nenhum lote ainda.</div>') + '</div>';
   if (p.foraDoApp.length) h += '<div class="card"><h2>Transferências fora do app (30 dias)</h2>' + p.foraDoApp.map(function (x) { return '<div class="mu" style="padding:4px 0">' + esc(x) + '</div>'; }).join('') + '</div>';
@@ -876,7 +977,7 @@ function hDeixei(x, rot) { return '<div class="lin" style="margin-top:6px"><inpu
 function hTarefas(p) {
   var r = p.retirada || [], ac = p.aCaminho || [], n = 0, h = '';
   // cada bloco é um tipo de tarefa; dentro dele, uma linha por loja (v2.19)
-  var ABA_T = { buscar: ['levar', 'abrir Levar'], comigo: ['levar', 'abrir Levar'], ajustes: ['contagens', 'abrir Contagens'], div: ['cobrar', 'abrir Cobrar e pagar'], fretes: ['cobrar', 'abrir Cobrar e pagar'], parado: ['sacos', 'abrir Sacos'] }; // v2.27: cada bloco leva para a aba certa
+  var ABA_T = { buscar: ['levar', 'abrir Levar'], comigo: ['levar', 'abrir Levar'], entrada: ['sacos', 'abrir Sacos'], ajustes: ['contagens', 'abrir Contagens'], div: ['cobrar', 'abrir Cobrar e pagar'], fretes: ['cobrar', 'abrir Cobrar e pagar'], parado: ['sacos', 'abrir Sacos'] }; // v2.27: cada bloco leva para a aba certa
   var bloco = function (chave, tit, lista, lojaDe, fLinha, nota, fResumo) { if (!lista.length) return; n += lista.length; h += '<h3>' + tit + ' <span class="pill av">' + lista.length + '</span>' + (ABAP && ABAP != 'tudo' && ABA_T[chave] ? irAba(ABA_T[chave][0], ABA_T[chave][1]) : '') + '</h3>' + (nota ? '<div class="mu">' + nota + '</div>' : '') + porLoja('t-' + chave, lista, lojaDe, fLinha, fResumo); };
   var item = function (tit, sub, bot) { return '<div class="item"><div class="nm"><div class="ds">' + tit + '</div>' + (sub ? '<div class="mu">' + sub + '</div>' : '') + (bot || '') + '</div></div>'; };
   var origem = function (rota) { return String(rota || '').split(' → ')[0]; };
@@ -892,6 +993,9 @@ function hTarefas(p) {
     return item(esc(x.deNome) + ' → ' + esc(x.paraNome) + ' · ' + x.pecas + ' peças', 'Romaneio ' + esc(x.romaneio) + ' · você pegou em ' + dt(x.viaEtapa == 'saiu' ? x.via_saiu_em : x.enviado_em) + (passo ? ' · deixa no ' + esc(x.viaNome) + ', de passagem' : ''),
       passo ? '<div class="lin" style="margin-top:6px"><button class="btn ok pq" data-avia="' + x.id + '|chegou">Deixei no ' + esc(x.viaNome) + '</button></div>' : hDeixei(x, 'Deixei no'));
   }, '', resSacos());
+  bloco('entrada', 'Entradas para lançar no moda UP', (p.recebeBipado || []).filter(function (x) { return x.lanca && x.situacao == 'confere'; }), function (x) { return x.para; }, function (x) {
+    return item(esc(x.rota) + ' · romaneio ' + esc(x.romaneio), 'O que a loja bipou bate com o romaneio · ' + x.bipadas + ' peças' + (x.avisou ? ' · <b>a loja marcou "Chegou diferente"' + (x.obs ? ': ' + esc(x.obs) : '') + '</b>' : '') + (x.erro ? ' · ' + esc(x.erro) : ''), hLancaEntrada(x));
+  });
   bloco('ajustes', 'Ajustes de estoque a lançar', (p.contagens || []).filter(function (c) { return c.propria !== false && c.status == 'ajuste_pendente'; }), function (c) { return c.loja; }, function (c) {
     var g = c.grade || {}, df = (c.resultado && c.resultado.diferencas) || [];
     return item('Ref ' + esc(c.ref) + ' ' + esc(c.cor || '(referência inteira)'), 'Contada em ' + dt(c.contada_em) + (c.aviso ? ' · ' + esc(c.aviso) : ''),
@@ -1121,6 +1225,7 @@ $('conteudo').addEventListener('click', function (e) {
     if (kv[1] == 'desfaz') { if (!confirm('Desfazer a última baixa da passagem deste lote?')) return; acao('viaAdm', { lote: kv[0], passo: 'desfaz' }, 'Baixa desfeita.'); }
     return;
   }
+  if (d.lent) { var le = d.lent.split('|'); if (!confirm(le[1] == 'diferente' ? 'O que chegou é diferente do romaneio. Dar a entrada do romaneio inteiro no moda UP mesmo assim?' : 'Dar a entrada deste romaneio no moda UP?')) return; acao('lancaEntrada', { lote: le[0] }); return; }
   if (d.naorec) { if (!confirm('Desfazer o recebimento? O saco volta para "a caminho" e a loja terá de confirmar de novo quando ele chegar.')) return; acao('naoRecebeu', { lote: d.naorec }, 'Recebimento desfeito: o saco voltou para a caminho.'); return; }
   if (d.deixei) { var kd = d.deixei.split('|'); if (kd[1]) { if (!confirm('Desfazer o registro de que este saco chegou à loja de destino?')) return; acao('deixei', { lote: kd[0], desfaz: true }, 'Registro desfeito.'); return; }
     var ic = document.querySelector('[data-deixcom="' + kd[0] + '"]'); acao('deixei', { lote: kd[0], com: ic ? ic.value : '' }, 'Registrado: o saco está na loja de destino. Falta a loja confirmar.'); return; }
@@ -1988,6 +2093,9 @@ var LIGA = [['GATILHO_ATIVO', 'Pedir o que está zerado e tem doador', 'Todo có
   ['PEDIDO_COLECAO', 'Pedido de coleção da MX', 'Libera "Gerar os pedidos" na tela de conferência do pedido de coleção (aba MX). Nada vai para a MX sem você apertar.'],
   ['NOTAS_CHEGOU', 'Notas da MX: o XML chegou?', 'Marca em cada nota emitida no app se o XML chegou, pela lista de notas recebidas no banco. Sem a lista no banco, não marca nada.'],
   ['ROMANEIO_UNICO', 'Recusar romaneio repetido', 'A loja não consegue salvar um número de romaneio que já está em outro saco dela. Desligado, aceita como antes.'],
+  ['RECEBE_BIPANDO', 'Quem recebe bipa o saco', 'Na aba Receber, a loja bipa as peças que chegaram antes de confirmar. O app compara com o romaneio no moda UP e a diferença aparece só aqui no painel (abas Hoje e Sacos).'],
+  ['ENTRADA_MODAUP', 'Dar a entrada no moda UP sozinho', 'Quando o que a loja bipou bate com o romaneio, o app dá a entrada no moda UP na hora. Desligado, a entrada espera o seu toque no painel. Com diferença, ou se a loja marcar "Chegou diferente", o app nunca lança sozinho. Só funciona com "Quem recebe bipa o saco" ligado.'],
+  ['CONFERE_ROMANEIO', 'Conferir o romaneio no moda UP', 'Quando a loja digita o número, o app lê o romaneio no moda UP e compara com o que foi bipado no saco. O resultado aparece só aqui no painel (abas Hoje e Sacos). Sem resposta, tenta de novo a cada 30 minutos.'],
   ['HISTORICO_PEDIDO', 'Histórico de cada pedido', 'Guarda cada mudança dos pedidos entre lojas e dos sacos na aba Historico da planilha. Desligado, para de guardar (o que já foi guardado fica).'],
   ['CONTAGEM_FRANQ', 'Abrir contagem em franquia pelo painel', 'Em "Abrir contagem de uma referência" (aba Contagens), aparecem também as franquias ligadas.'],
   ['PEDE_CONT_DONA', 'Contagem pedida pela dona da franquia', 'Mostra no painel da dona da franquia o bloco "Pedir uma contagem". Ela passa a ver isso assim que ligar.'],
