@@ -479,7 +479,7 @@ function salvaRecebido(id, dados) {
     lsSet('rec_' + id, null);
     return Promise.race([api('recebeConfere', { lote: id }).catch(function () { return null; }), espera(window.__esperaRom || 40000)]).then(function (r) {
       trava(false); EST = (r && r.estado) || o.estado || EST; render();
-      toast(r && r.entrada ? 'Recebido. A entrada já está no moda UP.' : 'Recebido. A entrada ainda não foi lançada: não lance no moda UP, ela sai por aqui.', 'ok');
+      toast('Recebido. Não dê a entrada no moda UP: ela sai por aqui.', 'ok');
       return o;
     });
   }).catch(function (e) { trava(false); toast(e.message, 'er'); });
@@ -836,7 +836,7 @@ function hRecebeBipado(p) {
     var e = ENT_TXT[x.entrada], s = { diferente: ['er', 'Diferente'], confere: ['ok', 'Bate com o romaneio'], nao_lancado: ['av', 'Romaneio não está no moda UP'] }[x.situacao] || ['av', 'Sem resposta do moda UP'];
     return '<div class="item"><div class="nm"><div><b>Romaneio ' + esc(x.romaneio) + '</b> · ' + esc(x.rota) + '</div><div><span class="pill ' + s[0] + '">' + s[1] + '</span> ' + (e ? '<span class="pill ' + e[0] + '">' + e[1] + '</span> ' : '') + '<span class="mu">' + x.bipadas + (x.bipadas == 1 ? ' peça bipada' : ' peças bipadas') + ' · ' + dt(x.quando) + ' ' + esc(String(x.quando).slice(11, 16)) + '</span></div>'
       + (x.dif || []).map(function (d) { var n = d.chegou - d.romaneio; return '<div><span class="pill er">' + (n < 0 ? 'Faltou ' : 'Sobrou ') + Math.abs(n) + '</span> ' + esc(d.nome) + ' <span class="mu">chegou ' + d.chegou + ' · romaneio ' + d.romaneio + ' · saco na origem ' + d.saco + '</span></div>'; }).join('')
-      + (x.obs ? '<div class="mu">A loja escreveu: ' + esc(x.obs) + '</div>' : '') + (x.erro ? '<div class="mu">' + esc(x.erro) + '</div>' : '') + hLancaEntrada(x) + '</div></div>';
+      + (x.avisou ? '<div><span class="pill av">A loja marcou "Chegou diferente"</span>' + (x.obs ? ' ' + esc(x.obs) : ' <span class="mu">não escreveu o quê</span>') + '</div>' : '') + (x.erro ? '<div class="mu">' + esc(x.erro) + '</div>' : '') + hLancaEntrada(x) + '</div></div>';
   };
   return '<div class="card" id="recbip"><h2>O que chegou × romaneio</h2><div class="mu">Últimos 7 dias, bipado pela loja que recebeu. Ela não vê a diferença.</div>' + (ab.length ? ab.map(linha).join('') : '<div class="mu">Nenhum saco esperando você.</div>')
     + (ok.length ? '<details><summary>Conferem e já têm entrada (' + ok.length + ')</summary>' + ok.map(linha).join('') + '</details>' : '') + '</div>';
@@ -994,7 +994,7 @@ function hTarefas(p) {
       passo ? '<div class="lin" style="margin-top:6px"><button class="btn ok pq" data-avia="' + x.id + '|chegou">Deixei no ' + esc(x.viaNome) + '</button></div>' : hDeixei(x, 'Deixei no'));
   }, '', resSacos());
   bloco('entrada', 'Entradas para lançar no moda UP', (p.recebeBipado || []).filter(function (x) { return x.lanca && x.situacao == 'confere'; }), function (x) { return x.para; }, function (x) {
-    return item(esc(x.rota) + ' · romaneio ' + esc(x.romaneio), 'O que a loja bipou bate com o romaneio · ' + x.bipadas + ' peças' + (x.erro ? ' · ' + esc(x.erro) : ''), hLancaEntrada(x));
+    return item(esc(x.rota) + ' · romaneio ' + esc(x.romaneio), 'O que a loja bipou bate com o romaneio · ' + x.bipadas + ' peças' + (x.avisou ? ' · <b>a loja marcou "Chegou diferente"' + (x.obs ? ': ' + esc(x.obs) : '') + '</b>' : '') + (x.erro ? ' · ' + esc(x.erro) : ''), hLancaEntrada(x));
   });
   bloco('ajustes', 'Ajustes de estoque a lançar', (p.contagens || []).filter(function (c) { return c.propria !== false && c.status == 'ajuste_pendente'; }), function (c) { return c.loja; }, function (c) {
     var g = c.grade || {}, df = (c.resultado && c.resultado.diferencas) || [];
@@ -2094,7 +2094,7 @@ var LIGA = [['GATILHO_ATIVO', 'Pedir o que está zerado e tem doador', 'Todo có
   ['NOTAS_CHEGOU', 'Notas da MX: o XML chegou?', 'Marca em cada nota emitida no app se o XML chegou, pela lista de notas recebidas no banco. Sem a lista no banco, não marca nada.'],
   ['ROMANEIO_UNICO', 'Recusar romaneio repetido', 'A loja não consegue salvar um número de romaneio que já está em outro saco dela. Desligado, aceita como antes.'],
   ['RECEBE_BIPANDO', 'Quem recebe bipa o saco', 'Na aba Receber, a loja bipa as peças que chegaram antes de confirmar. O app compara com o romaneio no moda UP e a diferença aparece só aqui no painel (abas Hoje e Sacos).'],
-  ['ENTRADA_MODAUP', 'Dar a entrada no moda UP sozinho', 'Quando o que a loja bipou bate com o romaneio, o app dá a entrada no moda UP na hora. Desligado, a entrada espera o seu toque no painel. Com diferença, o app nunca lança sozinho. Só funciona com "Quem recebe bipa o saco" ligado.'],
+  ['ENTRADA_MODAUP', 'Dar a entrada no moda UP sozinho', 'Quando o que a loja bipou bate com o romaneio, o app dá a entrada no moda UP na hora. Desligado, a entrada espera o seu toque no painel. Com diferença, ou se a loja marcar "Chegou diferente", o app nunca lança sozinho. Só funciona com "Quem recebe bipa o saco" ligado.'],
   ['CONFERE_ROMANEIO', 'Conferir o romaneio no moda UP', 'Quando a loja digita o número, o app lê o romaneio no moda UP e compara com o que foi bipado no saco. O resultado aparece só aqui no painel (abas Hoje e Sacos). Sem resposta, tenta de novo a cada 30 minutos.'],
   ['HISTORICO_PEDIDO', 'Histórico de cada pedido', 'Guarda cada mudança dos pedidos entre lojas e dos sacos na aba Historico da planilha. Desligado, para de guardar (o que já foi guardado fica).'],
   ['CONTAGEM_FRANQ', 'Abrir contagem em franquia pelo painel', 'Em "Abrir contagem de uma referência" (aba Contagens), aparecem também as franquias ligadas.'],
