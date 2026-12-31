@@ -2784,21 +2784,12 @@ var CHEG = null, CHEG_ERRO = null, CONF = null, CGRADE = {}; // v2.38: CHEG_ERRO
 function devTxt(d) { return d ? '<div class="aviso er"><b>Devolvida para recontar' + (d.todas ? ': a nota toda' : ': ' + (d.refs.length == 1 ? 'ref ' : 'refs ') + d.refs.map(esc).join(', ')) + '.</b> ' + (d.todas ? 'Conte e bipe todas as referências de novo.' : 'As outras referências já estão registradas como foram enviadas: conte e bipe só ' + (d.refs.length == 1 ? 'esta' : 'estas') + ', depois envie.') + (d.motivo ? '<br>Motivo: ' + esc(d.motivo) : '') + '</div>' : ''; }
 function confVazia(n) { return { v: 2, nota: n.numero, ref: '', fis: {}, eti: {}, outros: {}, regs: {}, extras: [], semCad: {}, defeitos: [], defNovo: null, add: {}, abrirAdd: '', base: '', sujo: false }; }
 function confDoSalvo(n, pc) { return { v: 2, nota: n.numero, ref: '', fis: pc.fis || {}, eti: pc.eti || {}, outros: pc.outros || {}, regs: pc.regs || {}, extras: pc.extras || [], semCad: {}, defeitos: pc.defeitos || [], fotosVelhas: pc.fotosVelhas || {}, defNovo: null, add: pc.add || {}, abrirAdd: '', base: pc.quando, sujo: false, velho: pc.velho, reconta: n.conferida ? n.conferida.quando : '' }; }
-// v2.32.3: linha da nota que antes não tinha o nosso código e agora tem (única cor do tamanho no cadastro): o contado e o
-// bipado na chave antiga passam para o código. Caso da 15815 na NF 9681 do Terraço (salva em 08/12).
-function confMigra(n, C) {
-  if (!C) return C;
-  (n.itens || []).forEach(function (i) {
-    (i.antes || []).forEach(function (ka) { if (!i.sku || ka == i.sku) return; ['fis', 'eti'].forEach(function (c) { var o = C[c] || {}; if (o[ka]) { o[i.sku] = (o[i.sku] || 0) + o[ka]; delete o[ka]; } }); (C.defeitos || []).forEach(function (d) { if (d.k == ka) d.k = i.sku; }); Object.keys(C.regs || {}).forEach(function (r) { var cn = (C.regs[r] || {}).cn; if (!cn || cn[ka] === undefined) return; if (cn[i.sku] === undefined) cn[i.sku] = cn[ka]; delete cn[ka]; }); /* v2.39.1 */ });
-  });
-  return C;
-}
 // v2.38.1: nota já enviada (e não devolvida) abre na conferência feita; só reconta depois de confirmar. CONF.reconta = a hora da
 // conferência que a loja confirmou que vai refazer (o servidor confere). Contagem velha deste aparelho, de antes do envio, não vale.
 var VER_NOTA = '';
 function recontando(n) { var l = n.conferida && lsGet('conf_' + EST.loja + '_' + n.numero); return !!(l && l.v == 2 && l.reconta == n.conferida.quando); }
 function soVer(n) { return !!(n.conferida && !n.devolvida && !n.parcial && !recontando(n)); }
-function confNova(n) { var C = soVer(n) ? confVazia(n) : confNova0(n); if (n.conferida) C.reconta = n.conferida.quando; return confMigra(n, C); }
+function confNova(n) { var C = soVer(n) ? confVazia(n) : confNova0(n); if (n.conferida) C.reconta = n.conferida.quando; return C; }
 function confNova0(n) {
   var loc = lsGet('conf_' + EST.loja + '_' + n.numero), pc = n.parcial;
   if (loc && loc.v != 2) loc = null; // marcado do jeito antigo (v2.30 e v2.31): não serve para a contagem cega
@@ -3120,7 +3111,7 @@ function mandaConf(nome, n) {
     return api('aChegar').then(function (r) {
       CHEG = r.aChegar || []; var nn = chegNota(), pc = nn && nn.parcial; if (!nn || !nn.conferida) { render(); return; }
       if (pc && pc.quando != CONF.base) { // devolvida pelo painel ou salva por outro aparelho
-        if (!confirm('A NF ' + nn.numero + (nn.devolvida ? ' foi devolvida para recontar e' : '') + ' tem uma contagem salva em ' + quandoConf(pc.quando) + ' (' + pc.quem + '), com ' + regFim(pc) + ' referência(s) já registrada(s).\n\nOK = apagar essa e ficar com a contagem deste aparelho, com ' + regFim(CONF) + ' registrada(s). Cancelar = continuar da que está salva.')) { CONF = confMigra(nn, confDoSalvo(nn, pc)); lsSet('conf_' + EST.loja + '_' + CONF.nota, CONF); render(); window.scrollTo(0, 0); return; }
+        if (!confirm('A NF ' + nn.numero + (nn.devolvida ? ' foi devolvida para recontar e' : '') + ' tem uma contagem salva em ' + quandoConf(pc.quando) + ' (' + pc.quem + '), com ' + regFim(pc) + ' referência(s) já registrada(s).\n\nOK = apagar essa e ficar com a contagem deste aparelho, com ' + regFim(CONF) + ' registrada(s). Cancelar = continuar da que está salva.')) { CONF = confDoSalvo(nn, pc); lsSet('conf_' + EST.loja + '_' + CONF.nota, CONF); render(); window.scrollTo(0, 0); return; }
         CONF.base = pc.quando;
       } else if (!confirm('A NF ' + nn.numero + ' já foi conferida: enviada em ' + quandoConf(nn.conferida.quando) + ', com ' + nn.conferida.contadas + ' peças contadas.\n\nOK = usar a contagem deste aparelho como recontagem (quando enviada, substitui a outra). Cancelar = ver a conferência enviada.')) { CONF = null; VER_NOTA = nn.numero; render(); window.scrollTo(0, 0); return; }
       CONF.reconta = nn.conferida.quando; confSalva(); return acao(nome, confDados(nn));
@@ -3198,7 +3189,7 @@ $('conteudo').addEventListener('click', function (e) {
   if (d.confsalva) {
     return mandaConf('conferenciaSalva', n).then(function (o) {
       if (!o || !o.aChegar) return; CHEG = o.aChegar; var nn = chegNota();
-      if (nn && nn.parcial) { var ref = CONF.ref; CONF = confMigra(nn, confDoSalvo(nn, nn.parcial)); CONF.ref = ref; lsSet('conf_' + EST.loja + '_' + CONF.nota, CONF); }
+      if (nn && nn.parcial) { var ref = CONF.ref; CONF = confDoSalvo(nn, nn.parcial); CONF.ref = ref; lsSet('conf_' + EST.loja + '_' + CONF.nota, CONF); }
       render();
     });
   }
@@ -3218,25 +3209,24 @@ $('conteudo').addEventListener('change', function (e) {
 $('conteudo').addEventListener('input', function (e) { if (e.target.id != 'defdesc' || !CONF || !CONF.defNovo) return; CONF.defNovo.desc = e.target.value; var b = document.querySelector('[data-cfdefsalva]'); if (b) b.disabled = !e.target.value.trim(); confSalva(); });
 $('conteudo').addEventListener('keydown', function (e) { if (e.key == 'Enter' && e.target.id == 'confcod') { e.preventDefault(); var v = e.target.value.trim(); if (v) { e.target.value = ''; lidoConf(v); } } });
 
-// Painel: abrir a nota pelo número, com o nosso código de cada item, o que não casou (escolher a cor vira regra) e o bipado da MX.
+// Painel: abrir a nota pelo número, com o nosso código de cada item, o que veio sem código do Supabase e o bipado da MX.
 var NOTAP = null, NOTAF = 'todos';
 function confFotosLinks(f) {
   if (f && f.defeitos) return confFotosLinks(f.antigas || {}) + (f.defeitos.length ? '<div class="mu" style="margin-top:6px"><b>Peças com defeito (' + f.defeitos.length + '):</b>' + f.defeitos.map(function (d, i) { return '<div>' + (i + 1) + '. ' + esc(d.k) + ': ' + esc(d.desc) + ' · ' + (d.fotos || []).map(function (x, j) { return '<a href="' + esc(x.url) + '" target="_blank">' + esc(DEF_FOTOS[j][0]) + '</a>'; }).join(' · ') + '</div>'; }).join('') + '</div>' : '');
   var l = []; Object.keys(f || {}).forEach(function (k) { (f[k] || []).forEach(function (x) { if (x && x.url) l.push('<a href="' + esc(x.url) + '" target="_blank">' + esc(x.nome || 'foto') + '</a>'); }); }); return l.length ? '<div class="mu">Fotos: ' + l.join(' · ') + '</div>' : ''; }
-var COMO_TXT = { banco: ['código do Supabase', 'ok'], codigo_confira: ['código de cor igual, nome diferente: confira', 'av'], codigo: ['pelo código de cor', 'ok'], nome: ['pelo nome da cor', 'ok'], parcial: ['parte do nome: confira', 'av'], unica_cor: ['única cor do tamanho: confira', 'av'], ambiguo: ['mais de um código possível', 'er'], sem_ref: ['referência fora do cadastro', 'er'], sem_tamanho: ['tamanho fora do cadastro', 'er'], sem_cor: ['cor não encontrada', 'er'], codigo_prod: ['pelo código do produto', 'ok'], codigo_tam_confira: ['pelo código; o tamanho escrito na nota é outro: confira', 'av'], tam_texto: ['pela referência e cor do código e o tamanho escrito: confira', 'av'], calfor: ['pelo modelo e cor (tabela da Calfor)', 'ok'], calfor_confira: ['pelo modelo e cor (tabela da Calfor): confira', 'av'] }; // v2.36: Babo Uabu; v2.37: Calfor
+var COMO_TXT = { banco: ['código do Supabase', 'ok'], sem_codigo: ['sem código no Supabase', 'er'], fora_cadastro: ['o código do Supabase não está no cadastro', 'er'] }; // v2.40: nada é traduzido no app
 function hNotaPainel(p) {
   var on = paramV(p, 'NOTAS_A_CHEGAR') == 'sim';
   var h = '<div class="card" id="notap"><h2>Abrir nota do fornecedor pelo número</h2>';
   if (!on) return h + '<div class="mu">Desligado. Para ligar: aba Ajustes, chave "Notas a chegar".</div></div>';
-  h += '<div class="mu">Digite o número da nota: aparece cada item como o fornecedor escreveu e o nosso código ao lado. O que não casou mostra as cores que temos; escolhendo a cor, a regra vale para as próximas notas.</div><div class="lin"><input id="notanum" inputmode="numeric" placeholder="número da nota" value="' + esc(NOTAP && NOTAP.numero || '') + '"><button class="btn" data-notaver="1" style="flex:0 0 auto">Abrir</button></div>';
+  h += '<div class="mu">Digite o número da nota: aparece cada item como o fornecedor escreveu e o nosso código ao lado. O nosso código vem pronto do Supabase.</div><div class="lin"><input id="notanum" inputmode="numeric" placeholder="número da nota" value="' + esc(NOTAP && NOTAP.numero || '') + '"><button class="btn" data-notaver="1" style="flex:0 0 auto">Abrir</button></div>';
   if (!NOTAP) return h + '</div>';
   if (!NOTAP.achou) return h + '<div class="aviso av">' + esc(NOTAP.msg) + '</div></div>';
   var n = NOTAP.nota, nc = n.itens.filter(function (i) { return !i.casou; }), pc = n.pecas ? Math.round(1000 * n.casados / n.pecas) / 10 : 0;
   h += '<h3 style="margin-top:12px">NF ' + esc(n.numero) + ' · ' + esc(n.emit_nome) + '</h3><div class="mu">Emitida em ' + dt(n.emissao) + ' para ' + esc(NOTAP.loja ? NOTAP.loja + ' · ' : '') + esc(n.dest_nome) + ' · ' + n.pecas + ' peças · R$ ' + Number(n.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + (NOTAP.filial ? ' · ' + (NOTAP.entrada ? 'entrada no sistema em ' + dt(NOTAP.entrada) : 'sem entrada no sistema') : '') + '</div>'
-  ;var cad = '<div class="aviso ' + (nc.length ? 'av' : 'ok') + '"><b>' + n.casados + ' de ' + n.pecas + ' peças com o nosso código (' + String(pc).replace('.', ',') + '%).</b>' + (nc.length ? ' ' + n.nao_casados + ' peça(s) sem código: escolha a cor abaixo.' : '') + '</div>';
-  if (nc.length) cad += '<div class="tabw"><table><tr><th>Item</th><th>Referência</th><th>Cor na nota · tam.</th><th>Qtd</th><th>Por quê</th><th>Nossa cor</th></tr>' + nc.map(function (i) {
-    var op = String(i.cores || '').split(' | ').filter(String);
-    return '<tr><td>' + i.n + '</td><td>' + esc(i.ref) + ' ' + esc(i.descricao) + '</td><td>' + esc(i.cor_nota) + ' · ' + esc(i.tam) + '</td><td>' + i.qtd + '</td><td>' + esc((COMO_TXT[i.como] || [i.como])[0]) + '</td><td>' + (op.length ? '<select style="max-width:240px" data-dpsel="' + esc(i.ref) + '|' + esc(i.cor_nota) + '"><option value="">escolha…</option>' + op.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select> <button class="btn pq" data-dpgrava="' + esc(i.ref) + '|' + esc(i.cor_nota) + '">Gravar</button>' : '—') + '</td></tr>';
+  ;var cad = '<div class="aviso ' + (nc.length ? 'av' : 'ok') + '"><b>' + n.casados + ' de ' + n.pecas + ' peças com o nosso código (' + String(pc).replace('.', ',') + '%).</b>' + (nc.length ? ' ' + n.nao_casados + ' peça(s) sem código no Supabase: o acerto é na carga do banco.' : '') + '</div>';
+  if (nc.length) cad += '<div class="tabw"><table><tr><th>Item</th><th>Código do fornecedor</th><th>Descrição na nota</th><th>Qtd</th><th>Por quê</th></tr>' + nc.map(function (i) {
+    return '<tr><td>' + i.n + '</td><td>' + esc(i.cprod) + '</td><td>' + esc(i.xprod) + (i.inf ? ' · ' + esc(i.inf) : '') + '</td><td>' + i.qtd + '</td><td>' + esc((COMO_TXT[i.como] || [i.como])[0]) + '</td></tr>';
   }).join('') + '</table></div>';
   if (NOTAP.conferencia) h += '<div class="mu" style="margin-top:10px"><b>Conferência da loja em ' + dt(NOTAP.conferencia.quando) + ' ' + esc(String(NOTAP.conferencia.quando).slice(11, 16)) + '</b> (' + esc(NOTAP.conferencia.quem) + ')</div>' + hDivConf(NOTAP) /* v2.32.7: as divergências primeiro, por tipo */
     + '<details><summary>Resumo em texto</summary><div class="mu">' + esc(NOTAP.conferencia.resumo) + confFotosLinks(NOTAP.conferencia.fotos) + '</div></details>';
@@ -3247,9 +3237,9 @@ function hNotaPainel(p) {
   if (b && b.pecas_bipadas) h += '<div class="mu" style="margin-top:8px"><b>O que a MX bipou na saída × a nota</b> (bipagem da MX, não é a conferência da loja): bipou ' + b.pecas_bipadas + ' de ' + b.pecas_nota + ' peças (' + b.pct_bipado + '%) · iguais ' + b.iguais + ' · só na nota ' + b.so_nota + ' · bipado e fora da nota ' + b.so_bip + '</div>'
     + '<details><summary>Código a código (' + b.linhas.length + ')</summary><div class="tabw"><table><tr><th>Código</th><th>Produto</th><th>Bipado</th><th>Na nota</th><th>Dif.</th></tr>' + b.linhas.map(function (x) { return '<tr><td>' + esc(x.sku) + '</td><td>' + esc(x.ref) + ' ' + esc(x.descricao) + ' ' + esc(x.cor) + ' ' + esc(x.tamanho) + '</td><td>' + x.bip + '</td><td>' + x.nota + '</td><td>' + (x.dif ? (x.dif > 0 ? '+' : '') + x.dif : '=') + '</td></tr>'; }).join('') + '</table></div></details>';
   else if (b) h += '<div class="mu" style="margin-top:8px">A MX não bipou nada desta nota na saída (no app dela).</div>';
-  var its = n.itens.filter(function (i) { var g = i.casou ? (/^(parcial|codigo_confira|unica_cor|codigo_tam_confira|tam_texto|calfor_confira)$/.test(i.como) ? 'parcial' : 'ok') : 'nao'; return NOTAF == 'todos' || NOTAF == g; });
-  h += '<details' + (NOTAF != 'todos' ? ' open' : '') + ' style="margin-top:10px"><summary>Todos os itens da nota, com o nosso código (' + n.itens.length + ')</summary><div class="lin"><select id="notaf"><option value="todos"' + (NOTAF == 'todos' ? ' selected' : '') + '>Todos os itens (' + n.itens.length + ')</option><option value="ok"' + (NOTAF == 'ok' ? ' selected' : '') + '>Casou</option><option value="parcial"' + (NOTAF == 'parcial' ? ' selected' : '') + '>Confira (parte do nome)</option><option value="nao"' + (NOTAF == 'nao' ? ' selected' : '') + '>Não casou</option></select></div>'
-    + '<div class="tabw"><table><tr><th>Item</th><th>Na nota</th><th>Cor · tam. na nota</th><th>Qtd</th><th>Nosso código</th><th>Nossa cor</th><th>Como casou</th></tr>' + its.map(function (i) { var c = COMO_TXT[i.como] || [i.como, '']; return '<tr><td>' + i.n + '</td><td>' + esc(i.cprod) + ' ' + esc(i.xprod) + '</td><td>' + esc(i.cor_nota) + ' · ' + esc(i.tam) + (i.depara ? ' <span class="mu">(lida como ' + esc(i.depara) + ')</span>' : '') + '</td><td>' + i.qtd + '</td><td>' + (i.sku ? '<b>' + esc(i.sku) + '</b> ' + esc(i.descricao) : '—') + '</td><td>' + esc(i.cor) + '</td><td><span class="pill ' + c[1] + '">' + esc(c[0]) + '</span></td></tr>'; }).join('') + '</table></div></details>';
+  var its = n.itens.filter(function (i) { var g = i.casou ? 'ok' : 'nao'; return NOTAF == 'todos' || NOTAF == g; });
+  h += '<details' + (NOTAF != 'todos' ? ' open' : '') + ' style="margin-top:10px"><summary>Todos os itens da nota, com o nosso código (' + n.itens.length + ')</summary><div class="lin"><select id="notaf"><option value="todos"' + (NOTAF == 'todos' ? ' selected' : '') + '>Todos os itens (' + n.itens.length + ')</option><option value="ok"' + (NOTAF == 'ok' ? ' selected' : '') + '>Com o nosso código</option><option value="nao"' + (NOTAF == 'nao' ? ' selected' : '') + '>Sem código no Supabase</option></select></div>'
+    + '<div class="tabw"><table><tr><th>Item</th><th>Na nota</th><th>Texto do fornecedor</th><th>Qtd</th><th>Nosso código</th><th>Nossa cor · tam.</th><th>De onde vem</th></tr>' + its.map(function (i) { var c = COMO_TXT[i.como] || [i.como, '']; return '<tr><td>' + i.n + '</td><td>' + esc(i.cprod) + ' ' + esc(i.xprod) + '</td><td>' + esc(i.inf) + '</td><td>' + i.qtd + '</td><td>' + (i.sku ? '<b>' + esc(i.sku) + '</b> ' + esc(i.descricao) : '—') + '</td><td>' + (i.sku ? esc(i.cor) + ' · ' + esc(i.tamanho) : '—') + '</td><td><span class="pill ' + c[1] + '">' + esc(c[0]) + '</span></td></tr>'; }).join('') + '</table></div></details>';
   return h + '</div>';
 }
 // v2.32.7: aba "Conferência de notas" do painel (palavras dele, 09/12: "isso é algo meu, não da MX"). Lista das notas que as lojas
@@ -3331,11 +3321,8 @@ $('conteudo').addEventListener('click', function (e) {
 });
 function notaAbre(num) { api('nota', { numero: num }).then(function (o) { NOTAP = o.nota; render(); var c = $('notap'); c && c.scrollIntoView(); }).catch(function (e) { toast(e.message, 'er'); }); }
 $('conteudo').addEventListener('click', function (e) {
-  var b = e.target.closest('[data-notaver],[data-dpgrava]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
-  if (b.dataset.notaver) { var t = $('notanum').value.replace(/\D/g, ''); if (!t) { toast('Digite o número da nota.', 'er'); return; } return notaAbre(t); }
-  var k = b.dataset.dpgrava, s = document.querySelector('[data-dpsel="' + k.replace(/"/g, '\\"') + '"]'), p = k.split('|');
-  if (!s || !s.value) { toast('Escolha a nossa cor antes de gravar.', 'er'); return; }
-  api('deparaGrava', { numero: NOTAP.numero, ref: p[0], cor_nota: p.slice(1).join('|'), cor: s.value }).then(function (o) { NOTAP = o.nota; toast(o.msg, 'ok'); render(); }).catch(function (e) { toast(e.message, 'er'); });
+  var b = e.target.closest('[data-notaver]'); if (!b || !PAINEL || LOJA_ADM || FORN_ADM) return;
+  var t = $('notanum').value.replace(/\D/g, ''); if (!t) { toast('Digite o número da nota.', 'er'); return; } notaAbre(t);
 });
 $('conteudo').addEventListener('change', function (e) { if (e.target.id == 'notaf') { NOTAF = e.target.value; render(); } });
 $('conteudo').addEventListener('keydown', function (e) { if (e.key == 'Enter' && e.target.id == 'notanum' && PAINEL && !LOJA_ADM) { e.preventDefault(); var t = e.target.value.replace(/\D/g, ''); if (t) notaAbre(t); } });
